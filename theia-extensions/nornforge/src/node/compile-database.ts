@@ -21,7 +21,7 @@
  *   port files;
  * - the cross compiler's view of C: its predefined macros (-undef, then a header of
  *   them, so the code sees __XTENSA__, __AVR_ATmega2560__ and the type sizes it would)
- *   and its own system headers (-nostdinc -isystem).
+ *   and its own system headers (-nostdinc -isystem), after the build's own folders.
  ********************************************************************************/
 
 import { execFile } from 'child_process';
@@ -93,7 +93,9 @@ function run(cmd: string, args: string[], cwd: string, input?: string): Promise<
 /** The options that pick the processor: they go to the compiler queries and, where clang
     has the target, to clang. */
 const ARCH_OPTION = /^-m(cpu|thumb|arm|float-abi|fpu|mcu|arch|abi)\b/;
-const KEEP_OPTION = /^-(I|D|U|std=|W(?!l,|a,|p,)|pedantic|include)/;
+const KEEP_OPTION = /^-(I|D|U|std=|W(?!l,|a,|p,)|pedantic|include|isystem|iquote|idirafter)/;
+/** The options above whose value can be the next word. */
+const WITH_VALUE = new Set(['-I', '-D', '-U', '-include', '-isystem', '-iquote', '-idirafter']);
 
 function targetFor(compiler: string, arch: string[]): string[] {
     const name = path.basename(compiler);
@@ -120,7 +122,7 @@ export async function writeCompileDatabase(projectDir: string, coreDir: string):
     }
     const outDir = path.join(projectDir, 'build', 'nornforge');
     await fs.ensureDir(outDir);
-    const views = new Map<string, string[]>();      // per compiler and its options: what clang is given in its place
+    const views = new Map<string, CompilerView>();      // per compiler and its options: what clang is given in its place
     const entries: Entry[] = [];
     for (const line of lines) {
         const words = shellWords(line.trim());
@@ -134,7 +136,7 @@ export async function writeCompileDatabase(projectDir: string, coreDir: string):
                 i++;
             } else if (KEEP_OPTION.test(w)) {
                 keep.push(w);
-                if (w === '-I' || w === '-D' || w === '-U' || w === '-include') {
+                if (WITH_VALUE.has(w)) {
                     keep.push(words[++i]);
                 }
             } else if (ARCH_OPTION.test(w)) {
@@ -148,16 +150,24 @@ export async function writeCompileDatabase(projectDir: string, coreDir: string):
             view = await compilerView(compiler, [...std, ...arch], coreDir, outDir, key);
             views.set(key, view);
         }
-        entries.push({ directory: coreDir, file, arguments: ['clang', ...view, ...keep, '-c', file] });
+        // The build's own folders before the compiler's system headers, as gcc searches them
+        // (a module's -isystem, nornWIFI's ESP-IDF headers, comes first there too).
+        entries.push({ directory: coreDir, file, arguments: ['clang', ...view.flags, ...keep, ...view.system, '-c', file] });
     }
     await fs.writeFile(path.join(projectDir, 'build', 'compile_commands.json'), JSON.stringify(entries, undefined, 1) + '\n');
     return { files: entries.length };
 }
 
-async function compilerView(compiler: string, options: string[], cwd: string, outDir: string, key: string): Promise<string[]> {
+interface CompilerView {
+    flags: string[];
+    /** The compiler's own system header folders, last. */
+    system: string[];
+}
+
+async function compilerView(compiler: string, options: string[], cwd: string, outDir: string, key: string): Promise<CompilerView> {
     const target = targetFor(compiler, options.filter(o => !o.startsWith('-std=')));
     if (target.length === 0) {
-        return [];
+        return { flags: [], system: [] };
     }
     const verbose = await run(compiler, [...options, '-xc', '-E', '-v', '-'], cwd, '');
     const list = /#include <\.\.\.> search starts here:\n([\s\S]*?)End of search list/.exec(verbose.stderr);
@@ -165,5 +175,9 @@ async function compilerView(compiler: string, options: string[], cwd: string, ou
     const macros = await run(compiler, [...options, '-dM', '-E', '-xc', '/dev/null'], cwd);
     const header = path.join(outDir, `gcc-${crypto.createHash('sha1').update(key).digest('hex').slice(0, 12)}.h`);
     await fs.writeFile(header, `/* The predefined macros of ${path.basename(compiler)} ${options.join(' ')}, for clangd (nornForge). */\n${macros.stdout}`);
-    return [...target, '-ffreestanding', '-undef', '-Wno-builtin-macro-redefined', '-include', header, '-nostdinc', ...includes.flatMap(d => ['-isystem', d])];
+    return {
+        flags: [...target, '-ffreestanding', '-undef', '-Wno-builtin-macro-redefined', '-include', header],
+        // The cross compiler's own headers and its C library's, never clang's or the host's.
+        system: ['-nostdinc', ...includes.flatMap(d => ['-isystem', d])]
+    };
 }
