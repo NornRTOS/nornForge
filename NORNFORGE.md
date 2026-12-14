@@ -130,6 +130,18 @@ System packages for the native modules (Debian/Ubuntu):
     yarn download:plugins       once: Blueprint's VS Code extensions, clangd's among them
     yarn browser start          http://localhost:3000
 
+### Linux packages
+
+    yarn build:extensions
+    cd applications/electron && yarn build:prod && yarn package
+
+gives `dist/nornForge-<version>-x86_64.AppImage` and `dist/nornForge_<version>_amd64.deb`
+(package nornforge, installed to /opt/nornForge, the command `nornforge`, a desktop
+entry and the icon). They carry the downloaded VS Code extensions of `plugins/`
+(`yarn download:plugins` first), not the trace server (a trace view later). Nothing is
+published: the packages have no update server. The .deb's Maintainer is "Tenforward AB"
+until an address is chosen.
+
 The compilers come from their makers when a project's board needs them: nornForge
 offers to install what is missing when a project is opened ("nornForge: Install
 Tools..." does it on demand). The downloads (Xtensa GCC and QEMU from Espressif, the Arm

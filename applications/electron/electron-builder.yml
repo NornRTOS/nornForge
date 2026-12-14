@@ -1,6 +1,6 @@
 appId: se.tenforward.nornforge
 productName: nornForge
-copyright: Copyright © 2020-2025 Eclipse Foundation, Inc
+copyright: Copyright © 2026 Tenforward AB. Eclipse Theia and CDT Cloud Blueprint © Eclipse Foundation, Inc. and others
 electronDist: ../../node_modules/electron/dist
 electronVersion: 38.4.0
 # Although it is generally not recommended to disable asar, it is required for Theia.
@@ -20,9 +20,6 @@ files:
   - src-gen
   - lib
   - resources/icons/WindowIcon/512-512.png
-  - resources/clangd-contexts
-  - resources/cmake-example
-  - resources/example-traces
   - resources/nornForgeSplash.svg
   - scripts
   - "!**node_modules/**"
@@ -34,10 +31,6 @@ win:
   icon: resources/icons/WindowsLauncherIcon/nornForge.ico
   target:
     - nsis
-  publish:
-    provider: generic
-    url: "https://download.eclipse.org/theia/cdt-cloud/latest/windows"
-    useMultipleRangeRequest: false
 mac:
   icon: resources/icons/MacLauncherIcon/512-512-2.icns
   category: public.app-category.developer-tools
@@ -49,24 +42,20 @@ mac:
   target:
     - dmg
     - zip
-  publish:
-    provider: generic
-    url: "https://download.eclipse.org/theia/cdt-cloud/latest/macos"
 linux:
   icon: resources/icons/LinuxLauncherIcons
   category: Development
   mimeTypes:
     - inode/directory
-  vendor: Eclipse Foundation, Inc
+  vendor: Tenforward AB
+  # The .deb's Maintainer: an address of Tenforward's is still to be chosen (plan step 3).
+  maintainer: Tenforward AB
+  synopsis: The IDE of nornRTOS
+  description: nornForge, the IDE of nornRTOS, built on Eclipse Theia and CDT Cloud Blueprint.
+  executableName: nornforge
   target:
     - deb
     - AppImage
-  publish:
-    provider: generic
-    url: "https://download.eclipse.org/theia/cdt-cloud/latest/linux"
-  extraResources:
-    - from: ../../tracecompass-server/trace-compass-server
-      to: trace-compass-server
 
 nsis:
   menuCategory: true
@@ -84,8 +73,9 @@ nsis:
 dmg:
   artifactName: ${productName}.${ext}
 deb:
-  artifactName: ${productName}.${ext}
+  artifactName: ${productName}_${version}_${arch}.${ext}
+  packageName: nornforge
 appImage:
-  artifactName: ${productName}.${ext}
+  artifactName: ${productName}-${version}-${arch}.${ext}
 
 afterPack: ./scripts/after-pack.js
