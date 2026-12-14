@@ -31,6 +31,15 @@ export const VERSIONS_DIR = path.join(os.homedir(), '.nornforge', 'sdk', 'versio
 /** Where nornForge kept its one SDK before versions (the projects of then point there). */
 export const LEGACY_SDK_DIR = path.join(os.homedir(), '.nornforge', 'sdk', 'nornRTOS');
 
+/** In a release's folder: the submodules that could not be fetched, one per line. */
+export const MISSING_FILE = '.nornforge-missing-modules';
+
+/** The modules of a release nornForge could not fetch (see ensureVersion). */
+export async function missingModules(dir: string): Promise<string[]> {
+    const text = await fs.readFile(path.join(dir, MISSING_FILE), 'utf8').catch(() => '');
+    return text.split('\n').map(l => l.trim().replace(/^modules\//, '')).filter(Boolean);
+}
+
 const TAG = /^v\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$/;
 
 export function git(cwd: string, args: string[]): Promise<string> {
@@ -98,8 +107,26 @@ export function ensureVersion(url: string, tag: string): Promise<string> {
             await fs.remove(partial);
             await fs.ensureDir(VERSIONS_DIR);
             try {
-                await git(VERSIONS_DIR, ['-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1', '--branch', tag,
-                    '--recurse-submodules', '--shallow-submodules', url, partial]);
+                await git(VERSIONS_DIR, ['-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1', '--branch', tag, url, partial]);
+                // The submodules one at a time: a module the release names but that cannot be
+                // fetched (nornSerialize in v0.98.1: no public repository behind its URL) is
+                // left out and noted, the rest of the release stays usable. nornCore must come.
+                const listed = await git(partial, ['config', '--file', '.gitmodules', '--get-regexp', 'path']).catch(() => '');
+                const missing: string[] = [];
+                for (const sub of listed.split('\n').map(l => l.split(' ')[1]).filter(Boolean)) {
+                    try {
+                        await git(partial, ['submodule', 'update', '--init', '--depth', '1', '--', sub]);
+                    } catch {
+                        if (sub === 'modules/nornCore') {
+                            throw new Error(`nornRTOS ${tag}: nornCore could not be fetched`);
+                        }
+                        missing.push(sub);
+                        await fs.remove(path.join(partial, sub));
+                    }
+                }
+                if (missing.length > 0) {
+                    await fs.writeFile(path.join(partial, MISSING_FILE), missing.join('\n') + '\n');
+                }
                 await fs.remove(dir);
                 await fs.move(partial, dir);
             } finally {

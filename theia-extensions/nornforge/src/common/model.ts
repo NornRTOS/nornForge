@@ -335,6 +335,8 @@ export interface SdkInfo {
     /** The modules the SDK has, of the catalogue's: whether it has its own makefile fragment
         (nornHTTP before 2026-11 had none), and the boards a module runs on there. */
     modules: { id: string; mk: boolean; boards?: string[] }[];
+    /** Modules the release names but nornForge could not fetch (no public repository yet). */
+    missing?: string[];
     /** RTOS_CFG_* names the SDK's configuration template knows; empty when it could not be read. */
     knownFlags: string[];
     /** Set when the SDK is missing or could not be brought up to date. */

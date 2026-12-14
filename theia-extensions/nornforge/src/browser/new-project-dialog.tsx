@@ -231,7 +231,8 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
                     const runs = this.moduleRunsOn(m.id, o.board);
                     const checked = o.modules.includes(m.id);
                     const neededBy = o.modules.filter(x => x !== m.id && (moduleInfo(x)?.requires ?? []).includes(m.id) && checked);
-                    const why = !inSdk ? `Not in nornRTOS ${this.sdk.version || 'as installed'} yet.`
+                    const why = this.sdk.missing?.includes(m.id) ? `Part of nornRTOS ${this.sdk.version}, but it could not be fetched (no public repository yet).`
+                        : !inSdk ? `Not in nornRTOS ${this.sdk.version || 'as installed'} yet.`
                         : !runs ? `Does not run on the ${board.label}.` : '';
                     return <label key={m.id} className={'nornforge-module' + (checked ? ' selected' : '') + (why ? ' disabled' : '')}>
                         <input type='checkbox' checked={checked} disabled={!!why} onChange={e => this.toggleModule(m.id, e.target.checked)} />

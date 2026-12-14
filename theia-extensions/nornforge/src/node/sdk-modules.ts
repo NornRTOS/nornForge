@@ -17,7 +17,8 @@ export function sdkModules(sdkPath: string): { id: string; mk: boolean; boards?:
     const found: { id: string; mk: boolean; boards?: string[] }[] = [];
     for (const m of MODULE_CATALOGUE) {
         const dir = path.join(sdkPath, 'modules', m.id);
-        if (!fs.existsSync(dir)) {
+        // A module of the release that could not be fetched leaves no folder, or an empty one.
+        if (!fs.existsSync(dir) || fs.readdirSync(dir).length === 0) {
             continue;
         }
         const entry: { id: string; mk: boolean; boards?: string[] } = { id: m.id, mk: fs.existsSync(path.join(dir, m.mk)) };

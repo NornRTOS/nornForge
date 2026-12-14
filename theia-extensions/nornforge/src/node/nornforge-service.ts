@@ -34,7 +34,9 @@ import { writeCompileDatabase } from './compile-database';
 import { makefileMap, sdkModules } from './sdk-modules';
 import { NORN_CONFIG_FOLDER } from '../common/norn-configurations';
 import { installTool, toolState } from './tool-installer';
-import { LEGACY_SDK_DIR, compareVersions, ensureVersion, git, installedVersions, isVersion, projectSdk, remoteVersions, versionDir, writePin } from './sdk-versions';
+import {
+    LEGACY_SDK_DIR, compareVersions, ensureVersion, git, installedVersions, isVersion, missingModules, projectSdk, remoteVersions, versionDir, writePin
+} from './sdk-versions';
 import { TOOLS, ToolState, toolsFor } from '../common/tools';
 import { boardInfo } from '../common/model';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
@@ -127,6 +129,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
             }
         }
         info.modules = sdkModules(dir);
+        info.missing = await missingModules(dir);
         const template = path.join(core, 'config', 'rtos_config.template.h');
         if (fs.existsSync(template)) {
             const text = await fs.readFile(template, 'utf8');
