@@ -9,11 +9,14 @@
  ********************************************************************************/
 
 import { CommandContribution, MenuContribution } from '@theia/core';
-import { FrontendApplicationContribution, WebSocketConnectionProvider } from '@theia/core/lib/browser';
+import { FrontendApplicationContribution, WebSocketConnectionProvider, WidgetFactory } from '@theia/core/lib/browser';
 import { ContainerModule } from '@theia/core/shared/inversify';
 import { ToolbarDefaultsFactory } from '@theia/toolbar/lib/browser/toolbar-defaults';
 import { ToolbarContribution } from '@theia/toolbar/lib/browser/toolbar-interfaces';
 import { NornForgeFonts } from './nornforge-fonts';
+import { NornForgeAboutDialog, NornForgeTheme, NornForgeWelcomeWidget } from './nornforge-branding';
+import { AboutDialog } from '@theia/core/lib/browser/about-dialog';
+import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting-started-widget';
 import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
 import { NornForgeRunContribution, NornForgeToolbarStatus, nornForgeToolbarDefaults } from './nornforge-toolbar';
@@ -29,6 +32,19 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(NornForgeContribution).toSelf().inSingletonScope();
     bind(CommandContribution).toService(NornForgeContribution);
     bind(MenuContribution).toService(NornForgeContribution);
+
+    bind(NornForgeTheme).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NornForgeTheme);
+    bind(NornForgeWelcomeWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: GettingStartedWidget.ID,
+        createWidget: () => ctx.container.get<NornForgeWelcomeWidget>(NornForgeWelcomeWidget)
+    })).inSingletonScope();
+    if (isBound(AboutDialog)) {
+        rebind(AboutDialog).to(NornForgeAboutDialog).inSingletonScope();
+    } else {
+        bind(AboutDialog).to(NornForgeAboutDialog).inSingletonScope();
+    }
 
     bind(NornForgeTools).toSelf().inSingletonScope();
     bind(CommandContribution).toService(NornForgeTools);

@@ -97,6 +97,20 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## The face of it
+
+nornForge Dark is the default colour theme (the logo's night blue #020712, cyan
+#00D5FF, steel, and the flame's orange #F05E06 and amber #FBB015). The welcome page, the
+About dialog, the loading screen, the browser's icon and the desktop application's icons
+and splash are nornForge's (theia-extensions/nornforge/src/browser/branding, made from
+Andre's logo files). Blueprint's product, updater, launcher and examples extensions and
+its CMake and clangd-contexts plugins are no longer in the applications; the trace server
+stays for a later trace view. The AI features are in, off by default
+(`ai-features.AiEnable.enableAI`), with Anthropic (Claude), OpenAI, Ollama and the MCP
+packages; Mistral goes in as an OpenAI-compatible model
+(`ai-features.openAiCustom.customOpenAiModels`, url https://api.mistral.ai/v1). macOS's
+.icns is still Blueprint's until the macOS package is made.
+
 ## Building and running
 
 System packages for the native modules (Debian/Ubuntu):

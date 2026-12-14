@@ -30,6 +30,8 @@
         "defaultIconTheme": "theia-file-icons",
         "preferences": {
           "toolbar.showToolbar": true,
+          "workbench.colorTheme": "nornforge-dark",
+          "ai-features.AiEnable.enableAI": false,
           "editor.fontFamily": "'JetBrains Mono', 'DejaVu Sans Mono', monospace",
           "terminal.integrated.fontFamily": "'JetBrains Mono', 'DejaVu Sans Mono', monospace",
           "files.enableTrash": false,
@@ -39,7 +41,7 @@
         "electron": {
           "showWindowEarly": false,
           "splashScreenOptions": {
-            "content": "resources/CDTCloudBlueprintSplash.svg",
+            "content": "resources/nornForgeSplash.svg",
             "height": 276,
             "width": 446
           }
@@ -69,11 +71,8 @@
     "@theia/ai-core": "1.66.2",
     "@theia/ai-core-ui": "1.66.2",
     "@theia/ai-editor": "1.66.2",
-    "@theia/ai-google": "1.66.2",
     "@theia/ai-history": "1.66.2",
-    "@theia/ai-huggingface": "1.66.2",
     "@theia/ai-ide": "1.66.2",
-    "@theia/ai-llamafile": "1.66.2",
     "@theia/ai-mcp": "1.66.2",
     "@theia/ai-mcp-server": "1.66.2",
     "@theia/ai-mcp-ui": "1.66.2",
@@ -81,7 +80,6 @@
     "@theia/ai-openai": "1.66.2",
     "@theia/ai-scanoss": "1.66.2",
     "@theia/ai-terminal": "1.66.2",
-    "@theia/ai-vercel-ai": "1.66.2",
     "@theia/bulk-edit": "1.66.2",
     "@theia/callhierarchy": "1.66.2",
     "@theia/collaboration": "1.66.2",
@@ -131,11 +129,7 @@
     "@theia/vsx-registry": "1.66.2",
     "@theia/workspace": "1.66.2",
     "fs-extra": "^9.0.1",
-    "cdt-cloud-blueprint-updater-ext": "1.66.200",
-    "cdt-cloud-blueprint-product-ext": "1.66.200",
-    "nornforge-ext": "1.66.200",
-    "cdt-cloud-blueprint-launcher-ext": "1.66.200",
-    "@eclipse-cdt-cloud/blueprint-examples": "1.66.200",
+    "nornforge-ext": "0.1.0",
     "@eclipse-cdt-cloud/trace-server-manager": "1.66.200"
   },
   "devDependencies": {

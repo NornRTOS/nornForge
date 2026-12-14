@@ -1,11 +1,13 @@
 {
   "name": "nornforge-ext",
-  "version": "1.66.200",
+  "version": "0.1.0",
   "description": "nornForge: the nornRTOS SDK from its public sources and a new-project guide",
   "dependencies": {
     "@theia/core": "1.66.2",
     "@theia/editor": "1.66.2",
     "@theia/filesystem": "1.66.2",
+    "@theia/getting-started": "1.66.2",
+    "@theia/monaco": "1.66.2",
     "@theia/monaco-editor-core": "1.96.302",
     "@theia/navigator": "1.66.2",
     "@theia/task": "1.66.2",
@@ -24,7 +26,8 @@
     {
       "frontendElectron": "lib/browser/nornforge-frontend-module",
       "frontend": "lib/browser/nornforge-frontend-module",
-      "backend": "lib/node/nornforge-backend-module"
+      "backend": "lib/node/nornforge-backend-module",
+      "electronMain": "lib/electron-main/nornforge-main-module"
     }
   ],
   "keywords": [

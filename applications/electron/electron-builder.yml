@@ -1,5 +1,5 @@
-appId: cdtcloud.blueprint
-productName: CDTCloudBlueprint
+appId: se.tenforward.nornforge
+productName: nornForge
 copyright: Copyright © 2020-2025 Eclipse Foundation, Inc
 electronDist: ../../node_modules/electron/dist
 electronVersion: 38.4.0
@@ -23,7 +23,7 @@ files:
   - resources/clangd-contexts
   - resources/cmake-example
   - resources/example-traces
-  - resources/CDTCloudBlueprintSplash.svg
+  - resources/nornForgeSplash.svg
   - scripts
   - "!**node_modules/**"
 extraResources:
@@ -31,7 +31,7 @@ extraResources:
     to: app/plugins
 
 win:
-  icon: resources/icons/WindowsLauncherIcon/TheiaIDE.ico
+  icon: resources/icons/WindowsLauncherIcon/nornForge.ico
   target:
     - nsis
   publish:
@@ -72,9 +72,9 @@ nsis:
   menuCategory: true
   oneClick: false
   perMachine: false
-  installerHeaderIcon: resources/icons/WindowsLauncherIcon/TheiaIDE.ico
-  installerIcon: resources/icons/WindowsLauncherIcon/TheiaIDE.ico
-  uninstallerIcon: resources/icons/WindowsLauncherIcon/TheiaIDE.ico
+  installerHeaderIcon: resources/icons/WindowsLauncherIcon/nornForge.ico
+  installerIcon: resources/icons/WindowsLauncherIcon/nornForge.ico
+  uninstallerIcon: resources/icons/WindowsLauncherIcon/nornForge.ico
   installerSidebar: resources/icons/InstallerSidebarImage/164-314Windows.bmp
   uninstallerSidebar: resources/icons/InstallerSidebarImage/164-314Windows.bmp
   allowToChangeInstallationDirectory: true

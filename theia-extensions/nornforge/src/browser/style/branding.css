@@ -1,0 +1,30 @@
+/* nornForge's logo where the IDE shows one, and the welcome page and About dialog. */
+.theia-icon {
+    background-image: url('../branding/icon-64.png');
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: contain;
+}
+.nf-logo-wide {
+    background-image: url('../branding/logo-wide.png');
+    background-position: left center;
+    background-repeat: no-repeat;
+    background-size: contain;
+    width: min(560px, 90%);
+    aspect-ratio: 900 / 252;
+    border-radius: 10px;
+}
+.nf-welcome { padding: 28px 40px; max-width: 1100px; }
+.nf-hero { margin-bottom: 24px; }
+.nf-tagline { color: var(--theia-descriptionForeground); font-size: 1.15em; margin: 14px 0 0; }
+.nf-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+@media (max-width: 800px) { .nf-columns { grid-template-columns: 1fr; } }
+.nf-action { margin: 6px 0 10px; }
+.nf-action a { font-size: 1.05em; }
+.nf-action .codicon { color: var(--theia-textLink-foreground); vertical-align: text-bottom; margin-right: 4px; }
+.nf-gap { height: 14px; }
+.nf-release { line-height: 1.5; }
+.nf-welcome .gs-section-header .codicon { color: #f05e06; margin-right: 6px; }
+.nf-about { max-width: 520px; line-height: 1.5; }
+.nf-about-logo { width: 360px; margin-bottom: 10px; }
+.nf-licences { color: var(--theia-descriptionForeground); font-size: 0.92em; }
