@@ -1,10 +1,10 @@
 /*
  * nornForge's typefaces, in the extension (no font service, so they work offline and in
  * the desktop application). Both are under the SIL Open Font License 1.1 (fonts/*-OFL.txt).
- *   Inter   the text of the IDE and the code editor (editor.fontFamily, the applications'
- *           default preferences)
- *   Cinzel  headings, menus, panel and dialog titles
- * The terminal keeps a monospaced font: its grid of cells needs one.
+ *   Inter           the text of the IDE
+ *   Cinzel          headings, menus, panel and dialog titles
+ *   JetBrains Mono  the code editor and the terminal (editor.fontFamily and
+ *                   terminal.integrated.fontFamily, the applications' default preferences)
  */
 @font-face {
     font-family: 'Inter';
@@ -21,6 +21,20 @@
     font-display: block;
 }
 @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('./fonts/JetBrainsMono-Variable.ttf') format('truetype');
+    font-weight: 100 800;
+    font-style: normal;
+    font-display: block;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    src: url('./fonts/JetBrainsMono-Variable-Italic.ttf') format('truetype');
+    font-weight: 100 800;
+    font-style: italic;
+    font-display: block;
+}
+@font-face {
     font-family: 'Cinzel';
     src: url('./fonts/Cinzel-Variable.ttf') format('truetype');
     font-weight: 400 900;
@@ -31,6 +45,8 @@
 :root {
     --nornforge-text-font: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
     --nornforge-heading-font: 'Cinzel', 'Inter', serif;
+    --nornforge-code-font: 'JetBrains Mono', 'DejaVu Sans Mono', monospace;
+    --theia-code-font-family: var(--nornforge-code-font);
     --theia-ui-font-family: var(--nornforge-text-font);
 }
 

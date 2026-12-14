@@ -69,11 +69,12 @@ Blueprint's, and its own README.md describes how to build and package it.
   takes it again afterwards, in the same terminal. A toolbar that existed before gets the
   buttons once; one the user then changes keeps the change.
 
-- **Typefaces**: Inter for the IDE's text and the code editor, Cinzel for headings, menus
-  and panel and dialog titles; both in the extension (style/fonts, SIL Open Font
-  License 1.1, the licences beside them), so they need no network. The editor's font is
-  the applications' default preference `editor.fontFamily`, which a user can change; the
-  terminal keeps a monospaced font, as its grid of cells needs one.
+- **Typefaces**: Inter for the IDE's text, Cinzel for headings, menus and panel and
+  dialog titles, JetBrains Mono for the code editor and the terminal (the serial monitor
+  among them); all in the extension (style/fonts, SIL Open Font License 1.1, the licences
+  beside them), so they need no network. The editor's and the terminal's fonts are the
+  applications' default preferences `editor.fontFamily` and
+  `terminal.integrated.fontFamily`, which a user can change.
 
 | Environment variable | Meaning | Default |
 |---|---|---|
@@ -85,7 +86,8 @@ Blueprint's, and its own README.md describes how to build and package it.
 
 The extension, `theia-extensions/nornforge`, is Tenforward AB's and is licensed under
 Apache-2.0 (its LICENSE file), except the typefaces it carries, Inter (The Inter Project
-Authors) and Cinzel (Natanael Gama), which are under the SIL Open Font License 1.1
+Authors), Cinzel (Natanael Gama) and JetBrains Mono (The JetBrains Mono Project
+Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 

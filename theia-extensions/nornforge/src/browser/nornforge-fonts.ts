@@ -10,8 +10,8 @@
 
 /********************************************************************************
  * nornForge's typefaces (style/fonts.css). The code editor measures its characters
- * once; when Inter arrives after that, the cursor and the selection sit off the
- * letters. So: Inter loaded, then the editor measures again.
+ * once; when JetBrains Mono arrives after that, the cursor and the selection sit off the
+ * letters. So: the fonts loaded, then the editor measures again.
  ********************************************************************************/
 
 import { FrontendApplicationContribution } from '@theia/core/lib/browser';
@@ -24,7 +24,7 @@ import '../../src/browser/style/fonts.css';
 export class NornForgeFonts implements FrontendApplicationContribution {
 
     onStart(): void {
-        Promise.all(['400 13px Inter', 'italic 400 13px Inter', '700 13px Cinzel'].map(f => document.fonts.load(f)))
+        Promise.all(['400 13px Inter', 'italic 400 13px Inter', '700 13px Cinzel', '400 13px "JetBrains Mono"', 'italic 400 13px "JetBrains Mono"'].map(f => document.fonts.load(f)))
             .then(() => monaco.editor.remeasureFonts())
             .catch(e => console.error('nornForge: the fonts did not load', e));
     }
