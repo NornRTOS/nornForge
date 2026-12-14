@@ -10,14 +10,37 @@
 /********************************************************************************
  * nornForge in the desktop application's main process: the window's icon on Linux,
  * where an AppImage does not carry the executable's own (as Blueprint's product
- * extension did, with nornForge's icon).
+ * extension did, with nornForge's icon), and a guard for Wayland.
  ********************************************************************************/
 
 import { ContainerModule, injectable } from '@theia/core/shared/inversify';
 import { ElectronMainApplication, ElectronMainApplicationContribution } from '@theia/core/lib/electron-main/electron-main-application';
-import { BrowserWindow } from '@theia/core/electron-shared/electron';
+import { BrowserWindow, app, screen } from '@theia/core/electron-shared/electron';
 import * as os from 'os';
 import * as path from 'path';
+
+/**
+ * Wayland: screen.getCursorScreenPoint() takes Electron 38 down (a segfault; Wayland does
+ * not tell a program where the pointer is), and Theia asks it where to put a new window
+ * (ElectronMainApplication, getDisplayNearestPoint of the cursor). Under Wayland it
+ * answers the middle of the primary display instead, so the window opens there; the
+ * compositor places windows itself anyway. Installed when the application is ready,
+ * before Theia opens its first window; X11 keeps the real one.
+ */
+function guardCursorPointOnWayland(): void {
+    const onWayland = os.platform() === 'linux' && !!process.env.WAYLAND_DISPLAY
+        && app.commandLine.getSwitchValue('ozone-platform') !== 'x11';
+    if (!onWayland) {
+        return;
+    }
+    app.whenReady().then(() => {
+        screen.getCursorScreenPoint = () => {
+            const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+            return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+        };
+    });
+}
+guardCursorPointOnWayland();
 
 @injectable()
 export class NornForgeWindowIcon implements ElectronMainApplicationContribution {

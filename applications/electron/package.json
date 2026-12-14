@@ -41,8 +41,8 @@
           "showWindowEarly": false,
           "splashScreenOptions": {
             "content": "resources/nornForgeSplash.svg",
-            "height": 276,
-            "width": 446
+            "height": 320,
+            "width": 320
           }
         }
       }

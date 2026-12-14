@@ -48,8 +48,7 @@ linux:
   mimeTypes:
     - inode/directory
   vendor: Tenforward AB
-  # The .deb's Maintainer: an address of Tenforward's is still to be chosen (plan step 3).
-  maintainer: Tenforward AB
+  maintainer: Tenforward AB <andre@tenforward.se>
   synopsis: The IDE of nornRTOS
   description: nornForge, the IDE of nornRTOS, built on Eclipse Theia and CDT Cloud Blueprint.
   executableName: nornforge

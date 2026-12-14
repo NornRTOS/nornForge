@@ -139,8 +139,13 @@ gives `dist/nornForge-<version>-x86_64.AppImage` and `dist/nornForge_<version>_a
 (package nornforge, installed to /opt/nornForge, the command `nornforge`, a desktop
 entry and the icon). They carry the downloaded VS Code extensions of `plugins/`
 (`yarn download:plugins` first), not the trace server (a trace view later). Nothing is
-published: the packages have no update server. The .deb's Maintainer is "Tenforward AB"
-until an address is chosen.
+published: the packages have no update server. The .deb's Maintainer is Tenforward AB
+<andre@tenforward.se>.
+
+Under Wayland the desktop application runs on Wayland with the GPU. Electron 38 crashes
+there when asked where the pointer is (`screen.getCursorScreenPoint()`, which Theia asks
+to place a window): the extension's electron-main module answers the middle of the
+primary display instead, under Wayland only.
 
 The compilers come from their makers when a project's board needs them: nornForge
 offers to install what is missing when a project is opened ("nornForge: Install
