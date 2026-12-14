@@ -175,7 +175,7 @@ export function mainSource(o: ProjectOptions): string {
     const out: string[] = [];
 
     out.push(`/**
- * @file ${o.name}.c
+ * @file main.c
  * ${o.name}: a nornRTOS application for the ${board.label}, started by nornForge's new
  * project guide. It creates ${o.tasks.length === 1 ? 'one task' : `${o.tasks.length} tasks`} and hands the processor to the kernel.
  *
@@ -186,7 +186,8 @@ export function mainSource(o: ProjectOptions): string {
  *
  *     the toolbar              build, upload, build and upload, serial monitor, the port
  *     Terminal > Run Task...   the same as make targets, and the emulator (.theia/tasks.json)
- *     rtos_config.h            the kernel's configuration for this application
+ *     include/rtos_config.h    the kernel's configuration for this application
+ *     src/                     the application's C files: every .c here is built
  *     README.md                the same from a terminal, and where the SDK is
  */
 
@@ -266,19 +267,24 @@ int main(void)
 }
 
 export function appMk(o: ProjectOptions): string {
-    return `# ${o.name}: what the nornRTOS build needs to know about the application.
-# The board; the Makefile next to this file passes it on, and BOARD=... on the command
-# line overrides it.
+    return `# ${o.name}: the project's settings for the nornRTOS build, which reads this file before
+# its own Makefile (as platformio.ini is to PlatformIO).
+
+# The board. BOARD=... on the command line overrides it.
 BOARD ?= ${o.board}
 
+# The project's headers, rtos_config.h among them, are in include/.
+MOD_INC += -I$(PROJECT_DIR)/include
+
 # The modules the application uses besides the kernel go here, as the SDK's examples
-# have them (examples/shell, examples/store, examples/wifi_http).
+# have them, for example:
+#   MODULES += $(NORN_RTOS)/modules/nornSHELL/nosh.mk        (examples/shell)
+#   MODULES += $(NORN_RTOS)/modules/nornStore/nornstore.mk   (examples/store)
 `;
 }
 
 export function makefile(o: ProjectOptions, sdkPath: string): string {
-    return `# ${o.name}: builds the application together with the kernel, from the SDK's sources
-# and with this folder's rtos_config.h.
+    return `# ${o.name}: builds the application together with the kernel, from the SDK's sources.
 #
 #   make            the image, in build/
 #   make sim        run it in the emulator, where the board has one
@@ -288,37 +294,46 @@ export function makefile(o: ProjectOptions, sdkPath: string): string {
 #   make clean
 #
 # PORT is the board's serial port; without it the SDK's default for the board is used.
+#
+# The project: src/*.c (the application), include/ (its headers and rtos_config.h),
+# app.mk (the board, the modules). nornCore's Makefile is given src/ as the application
+# and reads app.mk first (MAKEFILES), so the SDK needs nothing of its own for this layout.
+#
 # NORN_RTOS is the nornRTOS tree. nornForge keeps the newest public one in
 # ~/.nornforge/sdk/nornRTOS; point it elsewhere to build against a tree of your own.
 
-APP       = ${o.name}
-NORN_RTOS ?= ${sdkPath}
+APP         = ${o.name}
+NORN_RTOS  ?= ${sdkPath}
+PROJECT_DIR = $(CURDIR)
 include app.mk
 
-PASS = APP=$(APP) APPDIR=$(CURDIR) BOARD=$(BOARD) NORN_RTOS=$(NORN_RTOS) BUILD=$(CURDIR)/build \\
+CORE = $(NORN_RTOS)/modules/nornCore
+PASS = APP=$(APP) APPDIR=$(CURDIR)/src PROJECT_DIR=$(CURDIR) BOARD=$(BOARD) NORN_RTOS=$(NORN_RTOS) \\
+       BUILD=$(CURDIR)/build \\
        $(if $(PORT),PORT=$(PORT)) $(if $(EXTRA_CFLAGS),EXTRA_CFLAGS="$(EXTRA_CFLAGS)") \\
        $(if $(SIM_SECONDS),SIM_SECONDS=$(SIM_SECONDS)) $(if $(CPU_MHZ),CPU_MHZ=$(CPU_MHZ))
+CORE_MAKE = MAKEFILES=$(CURDIR)/app.mk $(MAKE) --no-print-directory -C $(CORE)
 
 .PHONY: all image sim upload flash monitor clean sdk
 
-CORE = $(NORN_RTOS)/modules/nornCore
-
 all: image
 
+# The + runs the line under make -n too: nornForge asks the build for its compiler
+# commands that way (make -n -B image), for the editor.
 image sim upload monitor: sdk
-\t$(MAKE) --no-print-directory -C $(CORE) $@ $(PASS)
+\t+$(CORE_MAKE) $@ $(PASS)
 
 # The files upload writes are asked of nornCore's Makefile (the prerequisites of its
 # upload rule) and handed back to it with -o: "do not remake these". Nothing is built;
 # an image that is not there yet is a message.
 flash: sdk
-\t@images="$$($(MAKE) -s --no-print-directory -C $(CORE) -p -n upload $(PASS) 2>/dev/null | sed -n 's/^upload: //p')"; \\
+\t@images="$$($(CORE_MAKE) -s -p -n upload $(PASS) 2>/dev/null | sed -n 's/^upload: //p')"; \\
 \t test -n "$$images" || { echo "make flash: the SDK did not say which files upload writes"; exit 1; }; \\
 \t old=""; for f in $$images; do \\
 \t     test -e "$$f" || { echo "make flash: $$f is not built yet: build first"; exit 1; }; \\
 \t     old="$$old -o $$f"; \\
 \t done; \\
-\t $(MAKE) --no-print-directory -C $(CORE) upload $(PASS) $$old
+\t $(CORE_MAKE) upload $(PASS) $$old
 
 sdk:
 \t@test -d "$(CORE)" || { echo "no nornRTOS SDK at $(NORN_RTOS): run 'nornForge: Update nornRTOS SDK' in the IDE"; exit 1; }
@@ -346,11 +361,14 @@ ${rows.join('\n')}
 
 ## Files
 
-- \`${o.name}.c\`: the application. Every call has a comment that says what it does.
-- \`rtos_config.h\`: the kernel's configuration. Only what differs from the kernel's
-  defaults is in it.
-- \`app.mk\`: the board, and the modules beyond the kernel.
-- \`Makefile\`: builds the application and the kernel from the SDK's sources.
+    src/main.c              the application; every call has a comment that says what it does
+    src/                    more .c files of the application go here: every one is built
+    include/rtos_config.h   the kernel's configuration: only what differs from its defaults
+    include/                the application's own headers
+    app.mk                  the board, and the modules beyond the kernel
+    Makefile                builds the application and the kernel from the SDK's sources
+    build/                  what the build makes, and compile_commands.json for the editor
+    .theia/                 the IDE's tasks and settings for this project
 
 ## Building
 
@@ -366,6 +384,13 @@ The SDK is the nornRTOS tree at \`${sdkPath}\`
 (\`NORN_RTOS\` in the Makefile). nornForge keeps it at the newest public release; the
 command "nornForge: Update nornRTOS SDK" fetches it again. The compilers are found as
 the SDK's own Makefiles say (modules/nornCore/port/*/arch.mk).
+
+## The editor
+
+Completion, go to definition and the compiler's errors while typing come from clangd,
+which nornForge feeds with build/compile_commands.json: written when the project is
+made, at every Build and when the IDE starts. clangd itself is a program of its own
+(Debian, Ubuntu: \`sudo apt install clangd\`).
 
 ## Where to go next
 
@@ -388,14 +413,14 @@ export const GCC_PROBLEM_MATCHER = {
     }
 };
 
-/** The project's entries for .theia/tasks.json, with paths relative to the workspace root. */
-export function tasksJson(o: ProjectOptions, folder: string): object[] {
+/** The project's .theia/tasks.json: make's targets as tasks, for Terminal > Run Task. */
+export function tasksJson(o: ProjectOptions): object {
     const board = boardInfo(o.board);
     const task = (label: string, target: string, isDefault = false) => ({
-        label: `${o.name}: ${label}`,
+        label,
         type: 'shell',
         command: `make ${target}`.trim(),
-        options: { cwd: '${workspaceFolder}/' + folder },
+        options: { cwd: '${workspaceFolder}' },
         group: isDefault ? { kind: 'build', isDefault: true } : 'build',
         problemMatcher: [GCC_PROBLEM_MATCHER]
     });
@@ -404,16 +429,27 @@ export function tasksJson(o: ProjectOptions, folder: string): object[] {
         tasks.push(task(`run in ${board.sim}`, 'sim'));
     }
     tasks.push(task('upload', 'upload'), task('flash without building', 'flash'), task('clean', 'clean'));
-    return tasks;
+    return { version: '2.0.0', tasks };
+}
+
+/** The project's .theia/settings.json: clangd reads the build's compile_commands.json,
+    also for the SDK's sources that are not below the project. */
+export function settingsJson(): object {
+    return {
+        'clangd.arguments': ['--compile-commands-dir=${workspaceFolder}/build', '--header-insertion=never'],
+        'files.associations': { 'app.mk': 'makefile' }
+    };
 }
 
 export function generateProject(o: ProjectOptions, sdkPath: string, sdkVersion: string): GeneratedFile[] {
     return [
-        { path: `${o.name}.c`, content: mainSource(o) },
-        { path: 'rtos_config.h', content: rtosConfig(o) },
+        { path: 'src/main.c', content: mainSource(o) },
+        { path: 'include/rtos_config.h', content: rtosConfig(o) },
         { path: 'app.mk', content: appMk(o) },
         { path: 'Makefile', content: makefile(o, sdkPath) },
         { path: 'README.md', content: readme(o, sdkPath, sdkVersion) },
+        { path: '.theia/tasks.json', content: JSON.stringify(tasksJson(o), undefined, 2) + '\n' },
+        { path: '.theia/settings.json', content: JSON.stringify(settingsJson(), undefined, 2) + '\n' },
         { path: '.gitignore', content: 'build/\n' }
     ];
 }

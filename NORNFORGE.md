@@ -20,10 +20,27 @@ Blueprint's, and its own README.md describes how to build and package it.
   - Advanced: the switches most projects leave alone, the timer task, spare task slots.
   - Tasks: the tasks the project starts with (at a period, with a pause, or woken by
     another task through a semaphore), what each does, its stack, and an idle hook.
-- **The project it writes**: `<name>.c` with every call explained in a comment,
-  `rtos_config.h` with only the settings that differ from the kernel's defaults,
-  `app.mk`, a `Makefile` that builds against the SDK, a README, and build, simulate,
-  upload and monitor tasks in `.theia/tasks.json`.
+- **The project it writes**, in a folder of its own that is opened as the workspace (one
+  project per window, as PlatformIO does), under a location the guide asks for
+  (default ~/Documents/nornForge):
+
+      <name>/
+        src/main.c              the application, every call explained in a comment
+        include/rtos_config.h   only the settings that differ from the kernel's defaults
+        app.mk                  the board and the modules (PlatformIO's platformio.ini)
+        Makefile                builds against the SDK; src/ is the application, app.mk is
+                                read first (MAKEFILES), so the SDK needs no change for it
+        .theia/                 tasks.json (make's targets), settings.json (clangd)
+        build/                  the build, and compile_commands.json for the editor
+
+- **The editor's C support** is clangd (Blueprint's vscode-clangd), which needs the
+  clangd program (`sudo apt install clangd`); the IDE says so when it is missing.
+  nornForge writes `build/compile_commands.json` from the build's own commands (make -n)
+  when a project is made, at every Build and when the IDE starts, rewritten for clang:
+  the cross compiler's predefined macros and system headers, and a target clang has
+  (Xtensa has none: a 32 bit stand-in). clang reads the application and every SDK source
+  of esp32, mega2560, pico2w and blackpill_f401 without an error, except three in the
+  inline assembler of port_esp32.c and of port_avr.c.
 
 - **Buttons for the project**, in the middle of the main toolbar and in the status bar:
   - Build (`make`), Upload (`make flash`: the image that is built, without building),
@@ -57,6 +74,7 @@ System packages for the native modules (Debian/Ubuntu):
     yarn                        dependencies
     yarn build:extensions       the extensions, nornforge among them
     yarn browser build          the browser application (development mode)
+    yarn download:plugins       once: Blueprint's VS Code extensions, clangd's among them
     yarn browser start          http://localhost:3000
 
 The compilers and emulators are not part of nornForge yet: the generated projects find

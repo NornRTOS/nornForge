@@ -56,12 +56,22 @@ export interface NornForgeService {
     getSdkInfo(): Promise<SdkInfo>;
     /** Fetches the newest public nornRTOS, or clones it when there is none. */
     updateSdk(): Promise<SdkInfo>;
-    /**
-     * Writes a new project.
-     * @param parent URI of the folder the project folder is created in.
-     * @param workspaceRoot URI of the folder whose .theia/tasks.json gets the project's tasks.
-     */
-    createProject(parent: string, workspaceRoot: string, options: ProjectOptions): Promise<CreatedProject>;
+    /** Writes a new project in its own folder, <parent>/<name> (parent: a path), and its
+        compile_commands.json for the editor. */
+    createProject(parent: string, options: ProjectOptions): Promise<CreatedProject>;
+    /** Where new projects go unless the user says otherwise: ~/Documents/nornForge, or
+        ~/nornForge without a Documents folder. */
+    defaultProjectsDir(): Promise<string>;
+    /** Whether a folder (a path) exists, and whether there is a project folder of that name in it. */
+    checkLocation(parent: string, name: string): Promise<{ parentExists: boolean, taken: boolean }>;
+    /** build/compile_commands.json of a project (URI of its folder) from its build, for clangd. */
+    updateCompileDatabase(folder: string): Promise<{ files: number, problem?: string }>;
+    /** The clangd program the editor's C support needs, or '' when there is none. */
+    findClangd(): Promise<string>;
+    /** nornForge's own settings of the user, the same in every workspace and window
+        (~/.nornforge/nornforge-state.json): the port, the projects' location. */
+    getUserState<T>(key: string, fallback: T): Promise<T>;
+    setUserState(key: string, value: unknown): Promise<void>;
     /** The nornRTOS projects in these folders (URIs) and up to three levels below them. */
     findProjects(roots: string[]): Promise<ProjectInfo[]>;
     /** The serial ports there are now. */

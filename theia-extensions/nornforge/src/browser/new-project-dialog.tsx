@@ -28,12 +28,24 @@ const PAGES: { id: Page; label: string }[] = [
     { id: 'tasks', label: 'Tasks' }
 ];
 
-export class NewProjectDialog extends ReactDialog<ProjectOptions> {
+/** What the guide answers: the project, and the folder its own folder is made in. */
+export interface NewProject {
+    options: ProjectOptions;
+    location: string;
+}
+
+export interface NewProjectHelpers {
+    /** A folder from the file dialog, or undefined. */
+    browse(current: string): Promise<string | undefined>;
+    check(parent: string, name: string): Promise<{ parentExists: boolean, taken: boolean }>;
+}
+
+export class NewProjectDialog extends ReactDialog<NewProject> {
 
     protected options: ProjectOptions;
     protected page: Page = 'project';
 
-    constructor(protected readonly sdk: SdkInfo, protected readonly existingNames: string[]) {
+    constructor(protected readonly sdk: SdkInfo, protected location: string, protected readonly helpers: NewProjectHelpers) {
         super({ title: 'New nornRTOS Project', maxWidth: 760 });
         const first = sdk.boards.find(b => b.id === 'esp32') ?? sdk.boards[0];
         this.options = defaultOptions(first ? first.id : 'esp32');
@@ -42,16 +54,20 @@ export class NewProjectDialog extends ReactDialog<ProjectOptions> {
         this.appendAcceptButton('Create');
     }
 
-    get value(): ProjectOptions {
-        return this.options;
+    get value(): NewProject {
+        return { options: this.options, location: this.location };
     }
 
-    protected override isValid(value: ProjectOptions, mode: DialogMode): DialogError {
-        const errors = validate(value);
-        if (this.existingNames.includes(value.name)) {
-            errors.unshift(`A folder called ${value.name} exists already.`);
+    protected override async isValid(value: NewProject, mode: DialogMode): Promise<DialogError> {
+        const errors = validate(value.options);
+        if (errors.length > 0) {
+            return errors[0];
         }
-        return errors.length > 0 ? errors[0] : '';
+        if (!value.location.trim()) {
+            return 'Say where the project goes.';
+        }
+        const where = await this.helpers.check(value.location, value.options.name);
+        return where.taken ? `There is a folder ${value.options.name} in ${value.location} already.` : '';
     }
 
     /** Enter in a field is not "Create": the guide has four pages to look at first. */
@@ -124,8 +140,25 @@ export class NewProjectDialog extends ReactDialog<ProjectOptions> {
                 <span>Project name</span>
                 <input className='theia-input' type='text' value={o.name} spellCheck={false} autoFocus
                     onChange={e => this.change({ name: e.target.value })} />
-                <small>The folder, the source file ({o.name || 'name'}.c) and the image are called this.</small>
+                <small>The project's folder and its image are called this.</small>
             </label>
+            <div className='nornforge-field'>
+                <span>Location</span>
+                <div className='nornforge-location'>
+                    <input className='theia-input' type='text' value={this.location} spellCheck={false} aria-label='Location'
+                        onChange={e => { this.location = e.target.value; this.update(); this.validate(); }} />
+                    <button className='theia-button secondary' onClick={async () => {
+                        const chosen = await this.helpers.browse(this.location);
+                        if (chosen) {
+                            this.location = chosen;
+                            this.update();
+                            this.validate();
+                        }
+                    }}>Browse...</button>
+                </div>
+                <small>The project is made in {joinPath(this.location, o.name || 'name')} (src/, include/, app.mk) and
+                    opened as the workspace, one project per window as in PlatformIO.</small>
+            </div>
             <div className='nornforge-field'>
                 <span>Board</span>
                 <div className='nornforge-boards'>
@@ -288,4 +321,8 @@ export class NewProjectDialog extends ReactDialog<ProjectOptions> {
                 "when woken" waits on a semaphore that the task named under Wakes gives.</small>
         </>;
     }
+}
+
+function joinPath(dir: string, name: string): string {
+    return dir.endsWith('/') ? dir + name : `${dir}/${name}`;
 }

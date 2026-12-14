@@ -21,11 +21,12 @@ import { inject, injectable } from '@theia/core/shared/inversify';
 import { EditorManager } from '@theia/editor/lib/browser';
 import { FileDialogService } from '@theia/filesystem/lib/browser';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
-import { FileNavigatorCommands } from '@theia/navigator/lib/browser/navigator-contribution';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { NornForgeService } from '../common/protocol';
 import { NewProjectDialog } from './new-project-dialog';
 import { NornForgeRunner } from './nornforge-runner';
+
+const LOCATION_KEY = 'nornforge.projectsLocation';
 
 export namespace NornForgeCommands {
     export const NEW_PROJECT: Command = { id: 'nornforge.newProject', category: 'nornForge', label: 'New nornRTOS Project...' };
@@ -84,39 +85,35 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
             return;
         }
 
-        // Where: in the open workspace, or in a folder the user picks, which is then opened.
-        const roots = this.workspaceService.tryGetRoots();
-        let parent: URI | undefined = roots.length > 0 ? roots[0].resource : undefined;
-        const inWorkspace = parent !== undefined;
-        if (!parent) {
-            parent = await this.fileDialogService.showOpenDialog({
-                title: 'Folder to create the nornRTOS project in', canSelectFolders: true, canSelectFiles: false, openLabel: 'Select'
-            });
-            if (!parent) {
-                return;
-            }
-        }
-        const stat = await this.fileService.resolve(parent);
-        const existing = (stat.children ?? []).map(c => c.name);
-
-        const options = await new NewProjectDialog(sdk, existing).open();
-        if (!options) {
+        // Where: a folder of its own under the location (remembered), opened as the workspace.
+        const location = await this.service.getUserState<string>(LOCATION_KEY, '') || await this.service.defaultProjectsDir();
+        const answer = await new NewProjectDialog(sdk, location, {
+            browse: current => this.browseFolder(current),
+            check: (parent, name) => this.service.checkLocation(parent, name)
+        }).open();
+        if (!answer) {
             return;
         }
+        await this.service.setUserState(LOCATION_KEY, answer.location);
         try {
-            // Outside a workspace the project folder becomes the workspace, tasks.json in it.
-            const workspaceRoot = inWorkspace ? parent : parent.resolve(options.name);
-            const created = await this.service.createProject(parent.toString(), workspaceRoot.toString(), options);
-            if (inWorkspace) {
-                await this.runner.refreshProjects();
-                await this.commandService.executeCommand(FileNavigatorCommands.REFRESH_NAVIGATOR.id);
-                await this.commandService.executeCommand(FileNavigatorCommands.REVEAL_IN_NAVIGATOR.id, new URI(created.folder));
-                await this.editorManager.open(new URI(created.mainFile));
-            } else {
-                this.workspaceService.open(new URI(created.folder));
-            }
+            const created = await this.service.createProject(answer.location, answer.options);
+            await this.runner.openAfterReload(created.mainFile);
+            this.workspaceService.open(new URI(created.folder), { preserveWindow: true });
         } catch (e) {
             this.messageService.error(`The project was not created: ${e instanceof Error ? e.message : e}`);
         }
+    }
+
+    protected async browseFolder(current: string): Promise<string | undefined> {
+        let start;
+        try {
+            start = await this.fileService.resolve(URI.fromFilePath(current));
+        } catch {
+            start = undefined;                      // not there yet: the dialog's own start
+        }
+        const chosen = await this.fileDialogService.showOpenDialog({
+            title: 'The folder the project\'s folder is made in', canSelectFolders: true, canSelectFiles: false, openLabel: 'Select'
+        }, start);
+        return chosen ? chosen.path.fsPath() : undefined;
     }
 }

@@ -44,3 +44,5 @@
 .nornforge-toolbar-button:hover { background: var(--theia-toolbar-hoverBackground); }
 .nornforge-toolbar-button:focus-visible { outline: 1px solid var(--theia-focusBorder); }
 .nornforge-toolbar-button span { overflow: hidden; text-overflow: ellipsis; }
+.nornforge-location { display: flex; gap: 6px; }
+.nornforge-location input { flex: 1; }

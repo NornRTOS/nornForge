@@ -29,7 +29,8 @@ import * as fs from 'fs-extra';
 import { Dirent, promises as fsp } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { generateProject, tasksJson } from '../common/generator';
+import { generateProject } from '../common/generator';
+import { writeCompileDatabase } from './compile-database';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
 import { CreatedProject, MonitorLaunch, NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
 import { SERIAL_MONITOR_SCRIPT } from './serial-monitor-script';
@@ -119,7 +120,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return info;
     }
 
-    async createProject(parent: string, workspaceRoot: string, options: ProjectOptions): Promise<CreatedProject> {
+    async createProject(parent: string, options: ProjectOptions): Promise<CreatedProject> {
         const errors = validate(options);
         if (errors.length > 0) {
             throw new Error(errors.join(' '));
@@ -128,20 +129,82 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         if (!sdk.path) {
             throw new Error(sdk.problem ?? 'There is no nornRTOS SDK.');
         }
-        const parentPath = FileUri.fsPath(new URI(parent));
-        const rootPath = FileUri.fsPath(new URI(workspaceRoot));
-        const folder = path.join(parentPath, options.name);
+        const folder = path.join(this.expand(parent), options.name);
         if (fs.existsSync(folder)) {
             throw new Error(`${folder} exists already.`);
         }
         for (const file of generateProject(options, sdk.path, sdk.version)) {
             await fs.outputFile(path.join(folder, file.path), file.content);
         }
-        await this.addTasks(rootPath, path.relative(rootPath, folder), options);
+        // For the editor at once; a toolchain that is not there yet only means it comes with the first build.
+        await writeCompileDatabase(folder, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
         return {
             folder: FileUri.create(folder).toString(),
-            mainFile: FileUri.create(path.join(folder, `${options.name}.c`)).toString()
+            mainFile: FileUri.create(path.join(folder, 'src', 'main.c')).toString()
         };
+    }
+
+    protected expand(p: string): string {
+        return p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : path.resolve(p);
+    }
+
+    async defaultProjectsDir(): Promise<string> {
+        const documents = path.join(os.homedir(), 'Documents');
+        return path.join(fs.existsSync(documents) ? documents : os.homedir(), 'nornForge');
+    }
+
+    async checkLocation(parent: string, name: string): Promise<{ parentExists: boolean, taken: boolean }> {
+        const dir = this.expand(parent);
+        return { parentExists: fs.existsSync(dir), taken: name.length > 0 && fs.existsSync(path.join(dir, name)) };
+    }
+
+    async updateCompileDatabase(folder: string): Promise<{ files: number, problem?: string }> {
+        const dir = FileUri.fsPath(new URI(folder));
+        const makefile = await fs.readFile(path.join(dir, 'Makefile'), 'utf8').catch(() => '');
+        const sdk = /^NORN_RTOS\s*\??=\s*(\S+)/m.exec(makefile)?.[1];
+        if (!sdk) {
+            return { files: 0, problem: 'the Makefile names no NORN_RTOS' };
+        }
+        return writeCompileDatabase(dir, path.join(this.expand(sdk), 'modules', 'nornCore'));
+    }
+
+    protected readonly stateFile = path.join(os.homedir(), '.nornforge', 'nornforge-state.json');
+    protected stateWrite: Promise<void> = Promise.resolve();
+
+    protected async readState(): Promise<{ [key: string]: unknown }> {
+        try {
+            return JSON.parse(await fs.readFile(this.stateFile, 'utf8'));
+        } catch {
+            return {};
+        }
+    }
+
+    async getUserState<T>(key: string, fallback: T): Promise<T> {
+        const state = await this.readState();
+        return key in state ? state[key] as T : fallback;
+    }
+
+    setUserState(key: string, value: unknown): Promise<void> {
+        // One write at a time, each on the state the one before left.
+        this.stateWrite = this.stateWrite.then(async () => {
+            const state = await this.readState();
+            state[key] = value;
+            await fs.outputFile(this.stateFile, JSON.stringify(state, undefined, 2) + '\n');
+        }).catch(e => console.error('nornForge: the state was not saved', e));
+        return this.stateWrite;
+    }
+
+    async findClangd(): Promise<string> {
+        const dirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+        for (const name of ['clangd', ...Array.from({ length: 12 }, (_, i) => `clangd-${22 - i}`)]) {
+            for (const dir of dirs) {
+                const candidate = path.join(dir, name);
+                if (await fs.pathExists(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+        return '';
     }
 
     async findProjects(roots: string[]): Promise<ProjectInfo[]> {
@@ -257,20 +320,5 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
                 .then(cmd => resolve(cmd.includes('serial-monitor.js')))
                 .catch(() => execFile('ps', ['-p', String(pid), '-o', 'args='], (error, stdout) => resolve(!error && stdout.includes('serial-monitor.js'))));
         });
-    }
-
-    /** The project's build tasks into the workspace's .theia/tasks.json, the others kept. */
-    protected async addTasks(rootPath: string, relativeFolder: string, options: ProjectOptions): Promise<void> {
-        const file = path.join(rootPath, '.theia', 'tasks.json');
-        let json: { version?: string, tasks?: object[] } = { version: '2.0.0', tasks: [] };
-        if (fs.existsSync(file)) {
-            try {
-                json = JSON.parse(await fs.readFile(file, 'utf8'));
-            } catch {
-                return;     // a tasks.json with comments or a mistake in it: not ours to rewrite
-            }
-        }
-        json.tasks = [...(json.tasks ?? []), ...tasksJson(options, relativeFolder.split(path.sep).join('/'))];
-        await fs.outputFile(file, JSON.stringify(json, undefined, 2) + '\n');
     }
 }

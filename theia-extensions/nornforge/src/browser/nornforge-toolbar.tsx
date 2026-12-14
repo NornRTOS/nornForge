@@ -15,7 +15,7 @@
  ********************************************************************************/
 
 import { CommandContribution, CommandRegistry } from '@theia/core';
-import { FrontendApplicationContribution, StorageService } from '@theia/core/lib/browser';
+import { FrontendApplicationContribution } from '@theia/core/lib/browser';
 import { FrontendApplicationStateService } from '@theia/core/lib/browser/frontend-application-state';
 import * as React from '@theia/core/shared/react';
 import { inject, injectable, optional, postConstruct } from '@theia/core/shared/inversify';
@@ -23,6 +23,7 @@ import { AbstractToolbarContribution } from '@theia/toolbar/lib/browser/abstract
 import { ToolbarDefaults } from '@theia/toolbar/lib/browser/toolbar-defaults';
 import { DeflatedToolbarTree, ToolbarAlignment, ToolbarItemDeflated } from '@theia/toolbar/lib/browser/toolbar-interfaces';
 import { ToolbarStorageProvider } from '@theia/toolbar/lib/browser/toolbar-storage-provider';
+import { NornForgeService } from '../common/protocol';
 import { NornForgeRunCommands, NornForgeRunner } from './nornforge-runner';
 
 export const NORNFORGE_TOOLBAR_STATUS = 'nornforge.toolbar.status';
@@ -84,7 +85,7 @@ export class NornForgeToolbarStatus extends AbstractToolbarContribution {
 export class NornForgeRunContribution implements CommandContribution, FrontendApplicationContribution {
 
     @inject(NornForgeRunner) protected readonly runner: NornForgeRunner;
-    @inject(StorageService) protected readonly storage: StorageService;
+    @inject(NornForgeService) protected readonly service: NornForgeService;
     @inject(FrontendApplicationStateService) protected readonly appState: FrontendApplicationStateService;
     @inject(ToolbarStorageProvider) @optional() protected readonly toolbarStorage: ToolbarStorageProvider | undefined;
 
@@ -111,7 +112,7 @@ export class NornForgeRunContribution implements CommandContribution, FrontendAp
         await toolbar.ready;
         const KEY = 'nornforge.toolbar.added';
         const items = toolbar.toolbarItems;
-        if (!items || await this.storage.getData<boolean>(KEY, false)) {
+        if (!items || await this.service.getUserState<boolean>(KEY, false)) {
             return;
         }
         const ids = new Set(NORNFORGE_TOOLBAR_GROUPS.flat().map(i => i.id));
@@ -123,6 +124,6 @@ export class NornForgeRunContribution implements CommandContribution, FrontendAp
             // writeToFile is the provider's own way to change the toolbar (toolbar.json).
             await (toolbar as unknown as { writeToFile(path: string[], value: unknown): Promise<boolean> }).writeToFile([], tree);
         }
-        await this.storage.setData(KEY, true);       // once: a group the user removes stays removed
+        await this.service.setUserState(KEY, true);  // once, for every workspace: a group the user removes stays removed
     }
 }

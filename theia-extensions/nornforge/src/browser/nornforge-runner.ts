@@ -15,6 +15,7 @@
 
 import { Command, Emitter, MessageService } from '@theia/core';
 import { FrontendApplicationContribution, QuickPickItem, QuickPickService, StatusBar, StatusBarAlignment, StorageService } from '@theia/core/lib/browser';
+import { FrontendApplicationStateService } from '@theia/core/lib/browser/frontend-application-state';
 import URI from '@theia/core/lib/common/uri';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { EditorManager } from '@theia/editor/lib/browser';
@@ -41,6 +42,8 @@ export const MONITOR_BAUD = 115200;
 
 const PORT_KEY = 'nornforge.port';
 const PROJECT_KEY = 'nornforge.project';
+const OPEN_KEY = 'nornforge.openAfterReload';
+const CLANGD_KEY = 'nornforge.clangdNoticeOff';
 
 @injectable()
 export class NornForgeRunner implements FrontendApplicationContribution {
@@ -55,6 +58,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     @inject(TerminalService) protected readonly terminalService: TerminalService;
     @inject(StatusBar) protected readonly statusBar: StatusBar;
     @inject(StorageService) protected readonly storage: StorageService;
+    @inject(FrontendApplicationStateService) protected readonly appState: FrontendApplicationStateService;
 
     protected readonly onDidChangeEmitter = new Emitter<void>();
     readonly onDidChange = this.onDidChangeEmitter.event;
@@ -75,7 +79,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     protected async start(): Promise<void> {
         this.chosenProject = await this.storage.getData<string>(PROJECT_KEY, '');
-        const port = await this.storage.getData<{ path: string, label: string }>(PORT_KEY, { path: '', label: '' });
+        const port = await this.service.getUserState<{ path: string, label: string }>(PORT_KEY, { path: '', label: '' });
         this.portPath = port.path;
         this.portLabel = port.label;
         this.taskWatcher.onTaskExit(e => {
@@ -91,6 +95,41 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         this.workspaceService.onWorkspaceChanged(() => this.refreshProjects());
         await this.workspaceService.roots;
         await this.refreshProjects();
+        await this.openPending();
+        // The editor's index from the SDK as it is now (it may have been updated since).
+        for (const p of this.projects) {
+            this.service.updateCompileDatabase(p.folder).catch(() => undefined);
+        }
+        await this.checkClangd();
+    }
+
+    /** A file to open in the window the workspace switch reloads (the new project's main.c).
+        In the user's state: the browser's storage is the workspace's, and the workspace changes. */
+    openAfterReload(file: string): Promise<void> {
+        return this.service.setUserState(OPEN_KEY, file);
+    }
+
+    protected async openPending(): Promise<void> {
+        const file = await this.service.getUserState<string>(OPEN_KEY, '');
+        if (file && this.projects.some(p => new URI(p.folder).isEqualOrParent(new URI(file)))) {
+            await this.appState.reachedState('ready');   // after the window's layout is restored, which would close it again
+            await this.service.setUserState(OPEN_KEY, '');
+            await this.editorManager.open(new URI(file));
+        }
+    }
+
+    /** Completion and go to definition come from clangd, a program the IDE does not carry. */
+    protected async checkClangd(): Promise<void> {
+        if (this.projects.length === 0 || await this.service.getUserState<boolean>(CLANGD_KEY, false) || await this.service.findClangd()) {
+            return;
+        }
+        const off = 'Do not say again';
+        const answer = await this.messages.warn(
+            'clangd is not installed, so the editor has no completion or go to definition for C. '
+            + 'Install it (Debian, Ubuntu: sudo apt install clangd) and reload the window.', off);
+        if (answer === off) {
+            await this.service.setUserState(CLANGD_KEY, true);
+        }
     }
 
     async refreshProjects(): Promise<void> {
@@ -196,7 +235,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     protected setPort(path: string, label: string): void {
         this.portPath = path;
         this.portLabel = label;
-        this.storage.setData(PORT_KEY, { path, label });
+        this.service.setUserState(PORT_KEY, { path, label });
         this.changed();
     }
 
@@ -210,7 +249,12 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     async build(): Promise<boolean> {
         const p = await this.needProject();
-        return !!p && await this.make(p, 'build', ['make']);
+        if (!p) {
+            return false;
+        }
+        const ok = await this.make(p, 'build', ['make']);
+        this.service.updateCompileDatabase(p.folder).catch(() => undefined);     // the editor's index follows the build
+        return ok;
     }
 
     async upload(): Promise<boolean> {
