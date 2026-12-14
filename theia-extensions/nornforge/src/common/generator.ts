@@ -14,7 +14,8 @@
  * command line (scripts/generate.ts), where the result is built against the SDK.
  ********************************************************************************/
 
-import { FLAGS, FlagInfo, ProjectOptions, TaskSpec, boardInfo, flagValue, numTasks, usesTimerTask } from './model';
+import { FLAGS, FlagInfo, ProjectOptions, TaskSpec, boardInfo, flagValue, forcedFlags, has, numTasks, slotPlan, usesTimerTask } from './model';
+import { ModuleMakefiles, appMkModules, appTask, globals, includes, mainInit, mainTasks, moduleReadme, secrets, shellCommand } from './module-code';
 
 export interface GeneratedFile {
     /** Relative to the project folder. */
@@ -45,17 +46,15 @@ export function rtosConfig(o: ProjectOptions): string {
  * modules/nornCore/config/rtos_config.template.h in the SDK.
  */
 `);
-    const slots: string[] = o.tasks.map((t, i) => `priority ${i + 1}: ${fn(t)}`);
-    if (o.spareSlots > 0) {
-        slots.push(`${o.spareSlots} spare`);
-    }
-    if (usesTimerTask(o)) {
-        slots.push(`priority ${numTasks(o)}: the kernel's timer task`);
-    }
+    const what: { [kind: string]: string } = {
+        app: 'taskApp, the modules\' example', shell: 'nornSHELL\'s shell', spare: 'spare',
+        timer: 'the kernel\'s timer task', net: 'nornNET\'s net task', radio: 'nornWIFI\'s radio'
+    };
+    const slots = slotPlan(o).map(s => `   ${String(s.prio).padStart(2)}  ${s.kind === 'task' ? fn(s.task!) : what[s.kind]}`);
     line('RTOS_CFG_NUM_TASKS', numTasks(o),
         'The number of task slots, the idle task not counted. Every task has a priority of\n'
-        + '   its own, 1..RTOS_CFG_NUM_TASKS, and a higher number is a higher priority.\n'
-        + `   Here: ${slots.join('; ')}.`);
+        + '   its own, 1..RTOS_CFG_NUM_TASKS, and a higher number is a higher priority. Here:\n'
+        + slots.join('\n'));
     if (o.tickHz !== 1000) {
         line('RTOS_CFG_TICK_HZ', `${o.tickHz}ul`,
             'The tick: how often the kernel looks at its clock, in Hz. Every delay is a number\n   of ticks; RTOS_MS() and RTOS_S() convert.');
@@ -65,7 +64,10 @@ export function rtosConfig(o: ProjectOptions): string {
             continue;
         }
         const v = flagValue(o, f);
-        if (v !== f.kernelDefault) {
+        const forced = forcedFlags(o)[f.id];
+        if (forced && v !== f.kernelDefault) {
+            line(f.id, v, `Needed by ${forced.why}.`);
+        } else if (v !== f.kernelDefault) {
             line(f.id, v, flagComment(f, v));
         }
     }
@@ -194,7 +196,11 @@ export function mainSource(o: ProjectOptions): string {
 #include "rtos.h"       /* the kernel: tasks, time, semaphores, mutexes, queues */
 #include "uart.h"       /* the console: uart_init, uart_puts, uart_putU32 */
 #include "board.h"      /* the board: its pins (BOARD_PIN_LED) and the gpio_ functions */
-`);
+${includes(o)}`);
+    const moduleGlobals = globals(o);
+    if (moduleGlobals) {
+        out.push(moduleGlobals);
+    }
     if (usesLed) {
         out.push(`/* The board's LED as a pin the gpio_ functions take. */
 static const gpio_pin_t _led = BOARD_PIN_LED;
@@ -225,6 +231,11 @@ void rtos_idleHook(void)
 `);
     }
     o.tasks.forEach((t, i) => out.push(taskFunction(o, t, i + 1)));
+    for (const part of [appTask(o), shellCommand(o)]) {
+        if (part) {
+            out.push(part);
+        }
+    }
 
     out.push(`/*
  * main: runs once, after the reset. It sets the board and the kernel up, creates the
@@ -241,6 +252,10 @@ int main(void)
        call. Nothing is scheduled yet. */
     rtos_init();
 `);
+    const init = mainInit(o);
+    if (init) {
+        out.push(init);
+    }
     if (workers.length > 0) {
         out.push('    /* The semaphores start empty (0 tokens): each worker blocks until its first give. */');
         for (const w of workers) {
@@ -256,6 +271,10 @@ int main(void)
        tasks that print a lot, nest deeply or use floats. */`);
     const width = Math.max(...o.tasks.map(t => fn(t).length));
     o.tasks.forEach((t, i) => out.push(`    RTOS_TASK(${i + 1}, ${(fn(t) + ',').padEnd(width + 1)} NULL, ${t.stack});`));
+    const moduleTasks = mainTasks(o);
+    if (moduleTasks) {
+        out.push('\n' + moduleTasks.replace(/\n$/, ''));
+    }
     out.push(`
     /* Start the kernel: the tick begins, and the highest priority task runs. This call
        does not return; the return below is only there for the compiler. */
@@ -266,7 +285,7 @@ int main(void)
     return out.join('\n');
 }
 
-export function appMk(o: ProjectOptions): string {
+export function appMk(o: ProjectOptions, mk: ModuleMakefiles = {}): string {
     return `# ${o.name}: the project's settings for the nornRTOS build, which reads this file before
 # its own Makefile (as platformio.ini is to PlatformIO).
 
@@ -276,11 +295,7 @@ BOARD ?= ${o.board}
 # The project's headers, rtos_config.h among them, are in include/.
 MOD_INC += -I$(PROJECT_DIR)/include
 
-# The modules the application uses besides the kernel go here, as the SDK's examples
-# have them, for example:
-#   MODULES += $(NORN_RTOS)/modules/nornSHELL/nosh.mk        (examples/shell)
-#   MODULES += $(NORN_RTOS)/modules/nornStore/nornstore.mk   (examples/store)
-`;
+${appMkModules(o, mk)}`;
 }
 
 export function makefile(o: ProjectOptions, sdkPath: string): string {
@@ -344,6 +359,7 @@ clean:
 }
 
 export function readme(o: ProjectOptions, sdkPath: string, sdkVersion: string): string {
+    const modules = moduleReadme(o);
     const board = boardInfo(o.board);
     const rows = o.tasks.map((t, i) => {
         const when = t.kind === 'periodic' ? `every ${t.periodMs} ms` : t.kind === 'delay' ? `${t.periodMs} ms between rounds` : 'when woken';
@@ -359,6 +375,7 @@ project guide against nornRTOS ${sdkVersion || 'from the public sources'}.
 |---|---|---|---|
 ${rows.join('\n')}
 
+${modules}
 ## Files
 
     src/main.c              the application; every call has a comment that says what it does
@@ -441,15 +458,20 @@ export function settingsJson(): object {
     };
 }
 
-export function generateProject(o: ProjectOptions, sdkPath: string, sdkVersion: string): GeneratedFile[] {
+export function generateProject(o: ProjectOptions, sdkPath: string, sdkVersion: string, mk: ModuleMakefiles = {}): GeneratedFile[] {
+    const files: GeneratedFile[] = [];
+    if (has(o, 'nornWIFI')) {
+        files.push({ path: 'include/nw_secrets.h', content: secrets(o, false) }, { path: 'include/nw_secrets.example.h', content: secrets(o, true) });
+    }
     return [
+        ...files,
         { path: 'src/main.c', content: mainSource(o) },
         { path: 'include/rtos_config.h', content: rtosConfig(o) },
-        { path: 'app.mk', content: appMk(o) },
+        { path: 'app.mk', content: appMk(o, mk) },
         { path: 'Makefile', content: makefile(o, sdkPath) },
         { path: 'README.md', content: readme(o, sdkPath, sdkVersion) },
         { path: '.theia/tasks.json', content: JSON.stringify(tasksJson(o), undefined, 2) + '\n' },
         { path: '.theia/settings.json', content: JSON.stringify(settingsJson(), undefined, 2) + '\n' },
-        { path: '.gitignore', content: 'build/\n' }
+        { path: '.gitignore', content: has(o, 'nornWIFI') ? 'build/\n# the network\'s password\ninclude/nw_secrets.h\n' : 'build/\n' }
     ];
 }

@@ -31,6 +31,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { generateProject } from '../common/generator';
 import { writeCompileDatabase } from './compile-database';
+import { makefileMap, sdkModules } from './sdk-modules';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
 import { CreatedProject, MonitorLaunch, NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
 import { SERIAL_MONITOR_SCRIPT } from './serial-monitor-script';
@@ -97,7 +98,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
     }
 
     protected async readSdk(): Promise<SdkInfo> {
-        const info: SdkInfo = { path: '', version: '', url: this.sdkUrl, boards: [], knownFlags: [], problem: this.lastProblem };
+        const info: SdkInfo = { path: '', version: '', url: this.sdkUrl, boards: [], modules: [], knownFlags: [], problem: this.lastProblem };
         const core = path.join(this.sdkPath, 'modules', 'nornCore');
         if (!fs.existsSync(path.join(core, 'Makefile'))) {
             info.problem = info.problem ?? `There is no nornRTOS SDK at ${this.sdkPath} yet.`;
@@ -112,6 +113,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
                 info.boards.push({ id: m[1], arch: m[2] });
             }
         }
+        info.modules = sdkModules(this.sdkPath);
         const template = path.join(core, 'config', 'rtos_config.template.h');
         if (fs.existsSync(template)) {
             const text = await fs.readFile(template, 'utf8');
@@ -133,7 +135,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         if (fs.existsSync(folder)) {
             throw new Error(`${folder} exists already.`);
         }
-        for (const file of generateProject(options, sdk.path, sdk.version)) {
+        for (const file of generateProject(options, sdk.path, sdk.version, makefileMap(sdk.path))) {
             await fs.outputFile(path.join(folder, file.path), file.content);
         }
         // For the editor at once; a toolchain that is not there yet only means it comes with the first build.

@@ -193,6 +193,98 @@ export const FLAGS: FlagInfo[] = [
     }
 ];
 
+/** A module of nornRTOS beyond the kernel, as the guide offers it. The ones the installed
+    SDK has are offered (modules/<id>/); the catalogue adds the words and the rules. */
+export interface ModuleInfo {
+    id: string;
+    label: string;
+    summary: string;
+    /** Modules it cannot do without; choosing it chooses them too. */
+    requires: string[];
+    /** The boards it runs on, when not every one (nornWIFI: the radio). */
+    boards?: string[];
+    /** Its makefile fragment in modules/<id>/, the way app.mk names it. */
+    mk: string;
+    /** What the example does with it, after "In the example:". */
+    example: string;
+}
+
+export const MODULE_CATALOGUE: ModuleInfo[] = [
+    {
+        id: 'nornSHELL', label: 'nornSHELL', mk: 'nosh.mk', requires: [],
+        summary: 'nosh, a shell on the console: ps, mem, uptime, help, and commands of your own.',
+        example: 'the shell on the console, with a hello command of the project\'s own and the other modules\' commands'
+    },
+    {
+        id: 'nornStore', label: 'nornStore', mk: 'nornstore.mk', requires: [],
+        summary: 'Settings kept in flash (EEPROM on the AVR) across restarts and uploads.',
+        example: 'a count of the board\'s starts, kept across restarts'
+    },
+    {
+        id: 'nornSerialize', label: 'nornSerialize', mk: 'nornserialize.mk', requires: [],
+        summary: 'JSON and CBOR, written and read without a heap.',
+        example: 'the board\'s state as JSON, every 5 seconds'
+    },
+    {
+        id: 'nornNET', label: 'nornNET', mk: 'nornnet.mk', requires: ['nornWIFI'],
+        summary: 'TCP/IP: DHCP, TCP, UDP, ICMP. On a board it runs over nornWIFI.',
+        example: 'an address from the network\'s DHCP server'
+    },
+    {
+        id: 'nornWIFI', label: 'nornWIFI', mk: 'nornwif.mk', requires: ['nornNET'], boards: ['esp32', 'pico2w'],
+        summary: 'Wi-Fi station: joins an access point with WPA2.',
+        example: 'joins the network named below'
+    },
+    {
+        id: 'nornHTTP', label: 'nornHTTP', mk: 'nornhttp.mk', requires: ['nornNET'],
+        summary: 'An HTTP/1.1 client over nornNET.',
+        example: 'one GET request to the server named below, and its answer'
+    }
+];
+
+export function moduleInfo(id: string): ModuleInfo | undefined {
+    return MODULE_CATALOGUE.find(m => m.id === id);
+}
+
+/** The modules with everything they need, in the catalogue's order. */
+export function withRequirements(ids: string[]): string[] {
+    const all = new Set<string>();
+    const add = (id: string) => {
+        if (!all.has(id)) {
+            all.add(id);
+            (moduleInfo(id)?.requires ?? []).forEach(add);
+        }
+    };
+    ids.forEach(add);
+    return MODULE_CATALOGUE.map(m => m.id).filter(id => all.has(id));
+}
+
+/** The modules that need @p id, directly or not, among @p selected. */
+export function dependentsOf(id: string, selected: string[]): string[] {
+    return selected.filter(m => m !== id && withRequirements([m]).includes(id));
+}
+
+export const has = (o: ProjectOptions, id: string): boolean => o.modules.includes(id);
+
+/** Kernel settings a module needs, whatever the guide's pages say. */
+export function forcedFlags(o: ProjectOptions): { [id: string]: { value: number, why: string } } {
+    const forced: { [id: string]: { value: number, why: string } } = {};
+    if (has(o, 'nornWIFI')) {
+        forced.RTOS_CFG_EVT_BITS = { value: 32, why: 'nornWIFI: the radio library waits for 32 bit event groups' };
+        forced.RTOS_CFG_HEAP = { value: 1, why: 'nornWIFI: the radio library allocates its buffers' };
+    }
+    return forced;
+}
+
+/** The network the example joins and the server it asks; nw_secrets.h, which git ignores. */
+export interface NetworkOptions {
+    ssid: string;
+    password: string;
+    serverIp: string;
+    serverPort: number;
+    path: string;
+}
+
 export type TaskKind = 'periodic' | 'delay' | 'worker';
 export type TaskAction = 'led' | 'print' | 'none';
 
@@ -222,6 +314,9 @@ export interface ProjectOptions {
     idleHook: boolean;
     /** Lowest priority first: the first task gets priority 1. */
     tasks: TaskSpec[];
+    /** The modules beyond the kernel, each with what it requires. */
+    modules: string[];
+    network: NetworkOptions;
 }
 
 /** What the backend found in the installed SDK. */
@@ -233,6 +328,9 @@ export interface SdkInfo {
     /** The source it was fetched from. */
     url: string;
     boards: { id: string; arch: string }[];
+    /** The modules the SDK has, of the catalogue's: whether it has its own makefile fragment
+        (nornHTTP before 2026-11 had none), and the boards a module runs on there. */
+    modules: { id: string; mk: boolean; boards?: string[] }[];
     /** RTOS_CFG_* names the SDK's configuration template knows; empty when it could not be read. */
     knownFlags: string[];
     /** Set when the SDK is missing or could not be brought up to date. */
@@ -241,6 +339,47 @@ export interface SdkInfo {
 
 export function flagDefault(f: FlagInfo): number {
     return f.guideDefault ?? f.kernelDefault;
+}
+
+/** One task slot of the plan, by priority. */
+export interface Slot {
+    prio: number;
+    kind: 'task' | 'app' | 'shell' | 'spare' | 'timer' | 'net' | 'radio';
+    task?: TaskSpec;
+    /** For nosh's ps, and for the comments. */
+    name: string;
+}
+
+/** The example's own task: the modules that do their work once, after the start. */
+export function needsAppTask(o: ProjectOptions): boolean {
+    return has(o, 'nornStore') || has(o, 'nornSerialize') || has(o, 'nornNET');
+}
+
+/** Every priority, from 1: the guide's tasks, the example's task, the shell, the spare
+    slots, the kernel's timer task, and at the top nornNET's task and nornWIFI's two (the
+    order nornNET's NN_CFG_TASK_PRIO assumes). */
+export function slotPlan(o: ProjectOptions): Slot[] {
+    const plan: Slot[] = [];
+    const add = (kind: Slot['kind'], name: string, task?: TaskSpec) => plan.push({ prio: plan.length + 1, kind, name, task });
+    o.tasks.forEach(t => add('task', t.name.toLowerCase(), t));
+    if (needsAppTask(o)) {
+        add('app', 'app');
+    }
+    if (has(o, 'nornSHELL')) {
+        add('shell', 'nosh');
+    }
+    for (let i = 0; i < Math.max(0, o.spareSlots); i++) {
+        add('spare', '');
+    }
+    if (usesTimerTask(o)) {
+        add('timer', 'timers');
+    }
+    if (has(o, 'nornWIFI')) {
+        add('net', 'net');
+        add('radio', 'wifi-svc');
+        add('radio', 'wifi');
+    }
+    return plan;
 }
 
 export function defaultOptions(board: string): ProjectOptions {
@@ -253,14 +392,19 @@ export function defaultOptions(board: string): ProjectOptions {
         timerTask: !small,
         spareSlots: 0,
         idleHook: false,
+        modules: [],
+        network: { ssid: '', password: '', serverIp: '192.168.1.10', serverPort: 80, path: '/' },
         tasks: [
-            { name: 'Blink', kind: 'periodic', periodMs: 500, action: 'led', stack: 'RTOS_STACK_DEFAULT', wakes: '' },
-            { name: 'Hello', kind: 'periodic', periodMs: 1000, action: 'print', stack: 'RTOS_STACK_DEFAULT', wakes: '' }
+            { name: 'Blink', kind: 'periodic', periodMs: 500, action: 'led', stack: 'RTOS_STACK_DEFAULT', wakes: '' }
         ]
     };
 }
 
 export function flagValue(o: ProjectOptions, f: FlagInfo): number {
+    const forced = forcedFlags(o)[f.id];
+    if (forced) {
+        return forced.value;
+    }
     const v = o.flags[f.id];
     return v === undefined ? flagDefault(f) : v;
 }
@@ -313,17 +457,45 @@ export function validate(o: ProjectOptions): string[] {
     if (stackCheck === 0 && stackWarn === 1) {
         errors.push('The stack warning needs the stack check: switch the warning off too (Advanced).');
     }
+    for (const id of o.modules) {
+        const m = moduleInfo(id);
+        if (!m) {
+            errors.push(`${id} is not a module nornForge knows.`);
+        } else if (m.boards && !m.boards.includes(o.board)) {
+            errors.push(`${m.label} does not run on the ${board.label}.`);
+        }
+        for (const need of m?.requires ?? []) {
+            if (!o.modules.includes(need)) {
+                errors.push(`${id} needs ${need}.`);
+            }
+        }
+    }
+    if (has(o, 'nornHTTP')) {
+        if (!/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(o.network.serverIp) || o.network.serverIp.split('.').some(x => Number(x) > 255)) {
+            errors.push('The HTTP server is an IPv4 address, such as 192.168.1.10.');
+        }
+        if (!(o.network.serverPort >= 1 && o.network.serverPort <= 65535)) {
+            errors.push('The HTTP server\'s port is 1 to 65535.');
+        }
+        if (!o.network.path.startsWith('/') || /[\s"\\]/.test(o.network.path)) {
+            errors.push('The HTTP path starts with / and has no spaces, quotes or backslashes.');
+        }
+    }
+    if (has(o, 'nornWIFI') && /["\\]/.test(o.network.ssid + o.network.password)) {
+        errors.push('The network\'s name and password cannot have " or \\ in them here; edit include/nw_secrets.h afterwards.');
+    }
     if (!board.tickHz.includes(o.tickHz)) {
         errors.push(`${o.tickHz} Hz is not a tick rate of the ${board.label}.`);
     }
     return errors;
 }
 
+/** The timer task takes the top slot, which nornWIFI's radio has. */
 export function usesTimerTask(o: ProjectOptions): boolean {
-    return o.timerTask && (o.flags.RTOS_CFG_SW_TIMERS ?? 1) === 1 && !boardInfo(o.board).small;
+    return o.timerTask && (o.flags.RTOS_CFG_SW_TIMERS ?? 1) === 1 && !boardInfo(o.board).small && !has(o, 'nornWIFI');
 }
 
-/** RTOS_CFG_NUM_TASKS: the tasks, the spare slots, and the timer task's slot. */
+/** RTOS_CFG_NUM_TASKS: every slot of the plan. */
 export function numTasks(o: ProjectOptions): number {
-    return o.tasks.length + Math.max(0, o.spareSlots) + (usesTimerTask(o) ? 1 : 0);
+    return slotPlan(o).length;
 }

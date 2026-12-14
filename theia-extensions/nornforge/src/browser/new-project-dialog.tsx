@@ -17,12 +17,14 @@ import { DialogError, DialogMode } from '@theia/core/lib/browser/dialogs';
 import { ReactDialog } from '@theia/core/lib/browser/dialogs/react-dialog';
 import * as React from '@theia/core/shared/react';
 import {
-    FLAGS, FlagInfo, ProjectOptions, SdkInfo, TaskSpec, boardInfo, defaultOptions, flagValue, numTasks, usesTimerTask, validate
+    FLAGS, FlagInfo, MODULE_CATALOGUE, ProjectOptions, SdkInfo, TaskSpec, boardInfo, defaultOptions, dependentsOf, flagValue, forcedFlags,
+    moduleInfo, numTasks, usesTimerTask, validate, withRequirements
 } from '../common/model';
 
-type Page = 'project' | 'kernel' | 'advanced' | 'tasks';
+type Page = 'project' | 'modules' | 'kernel' | 'advanced' | 'tasks';
 const PAGES: { id: Page; label: string }[] = [
     { id: 'project', label: 'Project' },
+    { id: 'modules', label: 'Modules' },
     { id: 'kernel', label: 'Kernel' },
     { id: 'advanced', label: 'Advanced' },
     { id: 'tasks', label: 'Tasks' }
@@ -44,6 +46,8 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
 
     protected options: ProjectOptions;
     protected page: Page = 'project';
+    /** A line about what the guide did on its own (modules taken in or out). */
+    protected note = '';
 
     constructor(protected readonly sdk: SdkInfo, protected location: string, protected readonly helpers: NewProjectHelpers) {
         super({ title: 'New nornRTOS Project', maxWidth: 760 });
@@ -105,6 +109,13 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
         if (board.small) {
             patch.timerTask = false;
         }
+        // Modules that do not run on the new board go, and what needs them.
+        const gone = this.options.modules.filter(m => !this.moduleRunsOn(m, id));
+        if (gone.length > 0) {
+            const drop = new Set(gone.flatMap(m => [m, ...dependentsOf(m, this.options.modules)]));
+            patch.modules = this.options.modules.filter(m => !drop.has(m));
+            this.note = `${[...drop].join(', ')} ${drop.size === 1 ? 'does' : 'do'} not run on the ${board.label} and ${drop.size === 1 ? 'was' : 'were'} taken out.`;
+        }
         this.change(patch);
     }
 
@@ -121,12 +132,14 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
             </div>
             <div className='nornforge-page'>
                 {this.page === 'project' && this.renderProject()}
+                {this.page === 'modules' && this.renderModules()}
                 {this.page === 'kernel' && this.renderFlags(false)}
                 {this.page === 'advanced' && this.renderFlags(true)}
                 {this.page === 'tasks' && this.renderTasks()}
             </div>
             <div className='nornforge-summary'>
-                {this.options.name}.c for the {this.boardOf(this.options.board).label}: {this.options.tasks.length} task{this.options.tasks.length === 1 ? '' : 's'},
+                {this.options.name} for the {this.boardOf(this.options.board).label}: nornCore{this.options.modules.map(m => ', ' + m).join('')};
+                {' '}{this.options.tasks.length} task{this.options.tasks.length === 1 ? '' : 's'},
                 {' '}RTOS_CFG_NUM_TASKS {numTasks(this.options)}, tick {this.options.tickHz} Hz. SDK: nornRTOS {this.sdk.version || '?'}.
             </div>
         </div>;
@@ -179,6 +192,86 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
         </>;
     }
 
+    protected sdkModule(id: string): { id: string; mk: boolean; boards?: string[] } | undefined {
+        return this.sdk.modules.find(m => m.id === id);
+    }
+
+    protected moduleRunsOn(id: string, board: string): boolean {
+        const boards = this.sdkModule(id)?.boards ?? moduleInfo(id)?.boards;
+        return !boards || boards.includes(board);
+    }
+
+    protected toggleModule(id: string, on: boolean): void {
+        const o = this.options;
+        if (on) {
+            const modules = withRequirements([...o.modules, id]);
+            const added = modules.filter(m => m !== id && !o.modules.includes(m));
+            this.note = added.length > 0 ? `${added.join(' and ')} ${added.length === 1 ? 'was' : 'were'} chosen too: ${id} needs ${added.length === 1 ? 'it' : 'them'}.` : '';
+            this.change({ modules });
+        } else {
+            const drop = dependentsOf(id, o.modules);
+            this.note = drop.length > 0 ? `${drop.join(' and ')} ${drop.length === 1 ? 'was' : 'were'} taken out too: ${drop.length === 1 ? 'it needs' : 'they need'} ${id}.` : '';
+            this.change({ modules: o.modules.filter(m => m !== id && !drop.includes(m)) });
+        }
+    }
+
+    protected renderModules(): React.ReactNode {
+        const o = this.options;
+        const board = this.boardOf(o.board);
+        const net = o.network;
+        const setNet = (patch: Partial<typeof net>) => this.change({ network: { ...net, ...patch } });
+        return <>
+            <p className='nornforge-intro'>nornCore, the kernel, is always there. The modules are compiled in only when chosen; what a
+                module needs is chosen with it. The example in src/main.c follows the choice: with no module it is Blink, the
+                board's LED blinking.</p>
+            {this.note && <div className='nornforge-note'>{this.note}</div>}
+            <div className='nornforge-modules'>
+                {MODULE_CATALOGUE.map(m => {
+                    const inSdk = !!this.sdkModule(m.id);
+                    const runs = this.moduleRunsOn(m.id, o.board);
+                    const checked = o.modules.includes(m.id);
+                    const neededBy = o.modules.filter(x => x !== m.id && (moduleInfo(x)?.requires ?? []).includes(m.id) && checked);
+                    const why = !inSdk ? `Not in nornRTOS ${this.sdk.version || 'as installed'} yet.`
+                        : !runs ? `Does not run on the ${board.label}.` : '';
+                    return <label key={m.id} className={'nornforge-module' + (checked ? ' selected' : '') + (why ? ' disabled' : '')}>
+                        <input type='checkbox' checked={checked} disabled={!!why} onChange={e => this.toggleModule(m.id, e.target.checked)} />
+                        <div>
+                            <strong>{m.label}</strong>
+                            <div>{m.summary}</div>
+                            <small>
+                                {why || <>In the example: {m.example}.</>}
+                                {m.requires.length > 0 && !why && <> Needs {m.requires.join(', ')}.</>}
+                                {neededBy.length > 0 && <> Needed by {neededBy.join(', ')}.</>}
+                            </small>
+                        </div>
+                    </label>;
+                })}
+            </div>
+            {o.modules.includes('nornWIFI') && <div className='nornforge-field'>
+                <span>The network the example joins</span>
+                <div className='nornforge-pair'>
+                    <input className='theia-input' type='text' placeholder='Network name (SSID)' value={net.ssid} spellCheck={false}
+                        aria-label='Network name' onChange={e => setNet({ ssid: e.target.value })} />
+                    <input className='theia-input' type='password' placeholder='Password' value={net.password}
+                        aria-label='Network password' onChange={e => setNet({ password: e.target.value })} />
+                </div>
+                <small>Written to include/nw_secrets.h, which git does not get (.gitignore). Left empty, the file has placeholders to fill in.</small>
+            </div>}
+            {o.modules.includes('nornHTTP') && <div className='nornforge-field'>
+                <span>The HTTP server the example asks</span>
+                <div className='nornforge-pair'>
+                    <input className='theia-input' type='text' placeholder='IPv4 address' value={net.serverIp} spellCheck={false}
+                        aria-label='Server address' onChange={e => setNet({ serverIp: e.target.value.trim() })} />
+                    <input className='theia-input nornforge-number' type='number' min={1} max={65535} value={net.serverPort}
+                        aria-label='Server port' onChange={e => setNet({ serverPort: Math.floor(Number(e.target.value) || 0) })} />
+                    <input className='theia-input' type='text' value={net.path} spellCheck={false}
+                        aria-label='Path' onChange={e => setNet({ path: e.target.value.trim() })} />
+                </div>
+                <small>An address, not a name: nornNET has no DNS client yet. Example: 192.168.1.10, port 8080, path /hello.</small>
+            </div>}
+        </>;
+    }
+
     protected flagShown(f: FlagInfo): boolean {
         const board = this.boardOf(this.options.board);
         if (f.arch && !f.arch.includes(board.arch)) {
@@ -191,20 +284,21 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
     protected renderFlag(f: FlagInfo): React.ReactNode {
         const o = this.options;
         const v = flagValue(o, f);
+        const forced = forcedFlags(o)[f.id];
         const set = (value: number) => this.change({ flags: { ...o.flags, [f.id]: value } });
         return <div key={f.id} className='nornforge-flag'>
             {f.kind === 'bool'
                 ? <label className='nornforge-check'>
-                    <input type='checkbox' checked={v === 1} onChange={e => set(e.target.checked ? 1 : 0)} />
+                    <input type='checkbox' checked={v === 1} disabled={!!forced} onChange={e => set(e.target.checked ? 1 : 0)} />
                     <span>{f.label}</span>
                 </label>
                 : <label className='nornforge-choice'>
                     <span>{f.label}</span>
-                    <select className='theia-select' value={v} onChange={e => set(Number(e.target.value))}>
+                    <select className='theia-select' value={v} disabled={!!forced} onChange={e => set(Number(e.target.value))}>
                         {f.choices!.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                     </select>
                 </label>}
-            <small>{f.help} <code>{f.id}</code></small>
+            <small>{forced ? <>Set by {forced.why}. </> : ''}{f.help} <code>{f.id}</code></small>
         </div>;
     }
 

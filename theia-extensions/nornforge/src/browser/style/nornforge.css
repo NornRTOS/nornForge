@@ -46,3 +46,16 @@
 .nornforge-toolbar-button span { overflow: hidden; text-overflow: ellipsis; }
 .nornforge-location { display: flex; gap: 6px; }
 .nornforge-location input { flex: 1; }
+.nornforge-modules { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nornforge-module {
+    display: flex; gap: 8px; align-items: flex-start; padding: 8px; cursor: pointer;
+    border: 1px solid var(--theia-panel-border); border-radius: 4px;
+}
+.nornforge-module.selected { border-color: var(--theia-focusBorder); background: var(--theia-list-hoverBackground); }
+.nornforge-module.disabled { opacity: 0.55; cursor: default; }
+.nornforge-note {
+    padding: 6px 8px; border-radius: 4px; border: 1px solid var(--theia-inputValidation-infoBorder);
+    background: var(--theia-inputValidation-infoBackground);
+}
+.nornforge-pair { display: flex; gap: 6px; }
+.nornforge-pair input[type='text'], .nornforge-pair input[type='password'] { flex: 1; }

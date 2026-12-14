@@ -33,6 +33,21 @@ Blueprint's, and its own README.md describes how to build and package it.
         .theia/                 tasks.json (make's targets), settings.json (clangd)
         build/                  the build, and compile_commands.json for the editor
 
+- **Modules**, the guide's second page: nornSHELL, nornStore, nornSerialize, nornNET,
+  nornWIFI and nornHTTP, as far as the installed SDK has them (the others are shown as
+  not there yet). What a module needs is chosen with it and goes with it (nornHTTP needs
+  nornNET; nornNET and nornWIFI go together on a board), a module that does not run on
+  the board cannot be chosen (nornWIFI: esp32, and pico2w where the SDK has the CYW43
+  driver), and the kernel settings a module needs are set and locked (nornWIFI: 32 event
+  bits, the heap). The task slots follow nornNET's order: the guide's tasks from 1, the
+  example's task, the shell, spare slots, the timer task (not with nornWIFI), then the
+  net task and the radio's two at the top.
+- **The example follows the modules**: with none it is Blink. With modules, taskApp does
+  each one's part (a start count in nornStore, joining the network and an address, one
+  HTTP GET, then the state as JSON every 5 s) and the shell gets a command of the
+  project's own (hello) and the modules' commands (config, net, wifi). The network's
+  name and password and the HTTP server go to include/nw_secrets.h, which the project's
+  .gitignore keeps out of git.
 - **The editor's C support** is clangd (Blueprint's vscode-clangd), which needs the
   clangd program (`sudo apt install clangd`); the IDE says so when it is missing.
   nornForge writes `build/compile_commands.json` from the build's own commands (make -n)

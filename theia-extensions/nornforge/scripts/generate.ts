@@ -14,7 +14,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { generateProject } from '../src/common/generator';
-import { ProjectOptions, defaultOptions, validate } from '../src/common/model';
+import { ProjectOptions, defaultOptions, validate, withRequirements } from '../src/common/model';
+import { makefileMap } from '../src/node/sdk-modules';
 
 const [what, sdk, out] = process.argv.slice(2);
 if (!what || !sdk || !out) {
@@ -22,12 +23,13 @@ if (!what || !sdk || !out) {
     process.exit(2);
 }
 const options: ProjectOptions = fs.existsSync(what) ? { ...defaultOptions('esp32'), ...JSON.parse(fs.readFileSync(what, 'utf8')) } : defaultOptions(what);
+options.modules = withRequirements(options.modules ?? []);
 const errors = validate(options);
 if (errors.length > 0) {
     console.error(errors.join('\n'));
     process.exit(1);
 }
-for (const f of generateProject(options, path.resolve(sdk), 'cli')) {
+for (const f of generateProject(options, path.resolve(sdk), 'cli', makefileMap(path.resolve(sdk)))) {
     const target = path.join(out, f.path);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, f.content);
