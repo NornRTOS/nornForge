@@ -30,6 +30,8 @@
         "defaultIconTheme": "theia-file-icons",
         "preferences": {
           "toolbar.showToolbar": true,
+          "editor.fontFamily": "Inter, 'Helvetica Neue', Arial, sans-serif",
+          "terminal.integrated.fontFamily": "'DejaVu Sans Mono', 'Ubuntu Mono', monospace",
           "files.enableTrash": false,
           "security.workspace.trust.startupPrompt": "never",
           "security.workspace.trust.enabled": false

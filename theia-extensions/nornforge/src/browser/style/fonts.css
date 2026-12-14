@@ -1,0 +1,65 @@
+/*
+ * nornForge's typefaces, in the extension (no font service, so they work offline and in
+ * the desktop application). Both are under the SIL Open Font License 1.1 (fonts/*-OFL.txt).
+ *   Inter   the text of the IDE and the code editor (editor.fontFamily, the applications'
+ *           default preferences)
+ *   Cinzel  headings, menus, panel and dialog titles
+ * The terminal keeps a monospaced font: its grid of cells needs one.
+ */
+@font-face {
+    font-family: 'Inter';
+    src: url('./fonts/InterVariable.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: block;
+}
+@font-face {
+    font-family: 'Inter';
+    src: url('./fonts/InterVariable-Italic.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: italic;
+    font-display: block;
+}
+@font-face {
+    font-family: 'Cinzel';
+    src: url('./fonts/Cinzel-Variable.ttf') format('truetype');
+    font-weight: 400 900;
+    font-style: normal;
+    font-display: block;
+}
+
+:root {
+    --nornforge-text-font: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --nornforge-heading-font: 'Cinzel', 'Inter', serif;
+    --theia-ui-font-family: var(--nornforge-text-font);
+}
+
+/* Theia sets the UI font per platform on the body (os.css: .linux, .mac, .windows),
+   which is where the IDE's text reads it. */
+body.linux,
+body.mac,
+body.windows {
+    --theia-ui-font-family: var(--nornforge-text-font);
+}
+
+/* Headings, menus and titles. */
+h1, h2, h3, h4,
+.lm-MenuBar-itemLabel,
+.lm-Menu-itemLabel,
+.theia-sidepanel-title,
+.theia-view-container-part-title,
+.theia-header,
+.dialogTitle,
+.gs-header,
+.gs-section-header,
+.nornforge-tab,
+.nornforge-field > span {
+    font-family: var(--nornforge-heading-font);
+}
+
+/* Cinzel is capitals only and wide: the menu bar's and the titles' letters a little apart. */
+.lm-MenuBar-itemLabel,
+.theia-sidepanel-title,
+.theia-view-container-part-title {
+    letter-spacing: 0.04em;
+}
