@@ -36,6 +36,7 @@ export namespace NornForgeRunCommands {
     export const MONITOR: Command = { id: 'nornforge.monitor', category: 'nornForge', label: 'Serial Monitor', iconClass: 'codicon codicon-plug' };
     export const SELECT_PORT: Command = { id: 'nornforge.selectPort', category: 'nornForge', label: 'Select Serial Port...', iconClass: 'codicon codicon-debug-disconnect' };
     export const SELECT_PROJECT: Command = { id: 'nornforge.selectProject', category: 'nornForge', label: 'Select Project...', iconClass: 'codicon codicon-chip' };
+    export const CHANGE_VERSION: Command = { id: 'nornforge.changeVersion', category: 'nornForge', label: 'Change nornRTOS Version...', iconClass: 'codicon codicon-tag' };
 }
 
 /** The console of every nornRTOS board (hal/uart.h, UART_BAUD_DEFAULT). */
@@ -66,6 +67,8 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     readonly onDidChange = this.onDidChangeEmitter.event;
 
     protected projects: ProjectInfo[] = [];
+    /** The newest release the source has, for "a newer one is there". */
+    protected latest = '';
     protected chosenProject = '';
     /** '' is the SDK's default port for the board. */
     protected portPath = '';
@@ -97,6 +100,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         this.workspaceService.onWorkspaceChanged(() => this.refreshProjects());
         await this.workspaceService.roots;
         await this.refreshProjects();
+        await this.prepareProjects();
         await this.openPending();
         // The tools each project's board needs, offered once per board and window.
         for (const board of new Set(this.projects.map(p => p.board).filter(Boolean))) {
@@ -107,6 +111,61 @@ export class NornForgeRunner implements FrontendApplicationContribution {
             this.service.updateCompileDatabase(p.folder).catch(() => undefined);
         }
         await this.checkClangd();
+    }
+
+    /** Every project pinned to its release and that release here; a project of before the
+        releases is pinned to the one it used, and the user is told. */
+    protected async prepareProjects(): Promise<void> {
+        for (const p of this.projects) {
+            const progress = await this.messages.showProgress({ text: `nornRTOS for ${p.name}...` });
+            try {
+                const r = await this.service.prepareProject(p.folder);
+                if (r.problem) {
+                    this.messages.warn(`${p.name}: ${r.problem}`);
+                } else if (r.pinned) {
+                    this.messages.info(`${p.name} now builds with nornRTOS ${r.version} until you change it (nornForge: Change nornRTOS Version).`);
+                } else if (r.fetched) {
+                    this.messages.info(`nornRTOS ${r.version}, which ${p.name} builds with, was fetched.`);
+                }
+            } finally {
+                progress.cancel();
+            }
+        }
+        if (this.projects.length > 0) {
+            await this.refreshProjects();
+            this.latest = (await this.service.getSdkInfo()).versions[0] ?? '';
+            this.changed();
+        }
+    }
+
+    /** The project's release to another one. */
+    async changeVersion(): Promise<void> {
+        const p = await this.needProject();
+        if (!p) {
+            return;
+        }
+        const sdk = await this.service.getSdkInfo();
+        if (sdk.versions.length === 0) {
+            this.messages.warn(sdk.problem ?? 'No nornRTOS release is known: is there a network?');
+            return;
+        }
+        const pick = await this.quickPick.show(sdk.versions.map((v, i) => ({
+            label: v, id: v,
+            description: [v === p.version ? 'this project\'s' : '', i === 0 ? 'the newest' : ''].filter(Boolean).join(', ')
+        })), { placeholder: `The nornRTOS release ${p.name} builds with${p.version ? ` (now ${p.version})` : ' (now a tree of its own)'}` });
+        if (!pick?.id || pick.id === p.version) {
+            return;
+        }
+        const progress = await this.messages.showProgress({ text: `${p.name} to nornRTOS ${pick.id}...` });
+        try {
+            await this.service.setProjectVersion(p.folder, pick.id);
+            this.messages.info(`${p.name} builds with nornRTOS ${pick.id} now. Build it to see that it still does.`);
+        } catch (e) {
+            this.messages.error(`${p.name} was not changed: ${e instanceof Error ? e.message : e}`);
+        } finally {
+            progress.cancel();
+        }
+        await this.refreshProjects();
     }
 
     /** A file to open in the window the workspace switch reloads (the new project's main.c).
@@ -190,6 +249,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         if (!this.hasProjects) {
             this.statusBar.removeElement('nornforge-project');
             this.statusBar.removeElement('nornforge-port');
+            this.statusBar.removeElement('nornforge-version');
             return;
         }
         const p = this.project;
@@ -200,6 +260,18 @@ export class NornForgeRunner implements FrontendApplicationContribution {
             priority: 20,
             command: NornForgeRunCommands.SELECT_PROJECT.id
         });
+        if (p) {
+            const newer = p.version && this.latest && this.latest !== p.version && compareReleases(this.latest, p.version) < 0;
+            this.statusBar.setElement('nornforge-version', {
+                text: `$(tag) nornRTOS ${p.version || 'tree of its own'}${newer ? ` (${this.latest} is out)` : ''}`,
+                tooltip: p.version ? `${p.name} builds with nornRTOS ${p.version}. Click to change.` : `${p.name} builds with the tree its Makefile names (NORN_RTOS).`,
+                alignment: StatusBarAlignment.LEFT,
+                priority: 18,
+                command: NornForgeRunCommands.CHANGE_VERSION.id
+            });
+        } else {
+            this.statusBar.removeElement('nornforge-version');
+        }
         this.statusBar.setElement('nornforge-port', {
             text: `$(debug-disconnect) ${this.portText}`,
             tooltip: this.portTooltip,
@@ -373,4 +445,16 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
 function shellQuote(s: string): string {
     return /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
+}
+
+/** v1.2.3 before v1.2.4: negative when a is the newer (as node/sdk-versions.ts sorts). */
+function compareReleases(a: string, b: string): number {
+    const n = (v: string) => (/^v(\d+)\.(\d+)\.(\d+)/.exec(v) ?? []).slice(1).map(Number);
+    const [x, y] = [n(a), n(b)];
+    for (let i = 0; i < 3; i++) {
+        if ((x[i] ?? 0) !== (y[i] ?? 0)) {
+            return (y[i] ?? 0) - (x[i] ?? 0);
+        }
+    }
+    return 0;
 }

@@ -15,6 +15,7 @@
  ********************************************************************************/
 
 import { FLAGS, FlagInfo, ProjectOptions, TaskSpec, boardInfo, flagValue, forcedFlags, has, numTasks, slotPlan, usesTimerTask } from './model';
+import { pinLines } from './pin';
 import { ModuleMakefiles, appMkModules, appTask, globals, includes, mainInit, mainTasks, moduleReadme, secrets, shellCommand } from './module-code';
 
 export interface GeneratedFile {
@@ -298,7 +299,14 @@ MOD_INC += -I$(PROJECT_DIR)/include
 ${appMkModules(o, mk)}`;
 }
 
-export function makefile(o: ProjectOptions, sdkPath: string): string {
+/** The SDK a project is made with: a release, or a tree of one's own. */
+export interface SdkPin {
+    path: string;
+    version: string;
+    custom: boolean;
+}
+
+export function makefile(o: ProjectOptions, sdk: SdkPin): string {
     return `# ${o.name}: builds the application together with the kernel, from the SDK's sources.
 #
 #   make            the image, in build/
@@ -314,11 +322,8 @@ export function makefile(o: ProjectOptions, sdkPath: string): string {
 # app.mk (the board, the modules). nornCore's Makefile is given src/ as the application
 # and reads app.mk first (MAKEFILES), so the SDK needs nothing of its own for this layout.
 #
-# NORN_RTOS is the nornRTOS tree. nornForge keeps the newest public one in
-# ~/.nornforge/sdk/nornRTOS; point it elsewhere to build against a tree of your own.
-
 APP         = ${o.name}
-NORN_RTOS  ?= ${sdkPath}
+${pinLines(sdk.version, sdk.custom ? sdk.path : undefined)}
 PROJECT_DIR = $(CURDIR)
 include app.mk
 
@@ -355,14 +360,14 @@ flash: sdk
 \t $(CORE_MAKE) upload $(PASS) $$old
 
 sdk:
-\t@test -d "$(CORE)" || { echo "no nornRTOS SDK at $(NORN_RTOS): run 'nornForge: Update nornRTOS SDK' in the IDE"; exit 1; }
+\t@test -d "$(CORE)" || { echo "nornRTOS $(NORNRTOS_VERSION) is not at $(NORN_RTOS): open the project in nornForge, which fetches it"; exit 1; }
 
 clean:
 \trm -rf build
 `;
 }
 
-export function readme(o: ProjectOptions, sdkPath: string, sdkVersion: string): string {
+export function readme(o: ProjectOptions, sdk: SdkPin): string {
     const modules = moduleReadme(o);
     const board = boardInfo(o.board);
     const rows = o.tasks.map((t, i) => {
@@ -373,7 +378,7 @@ export function readme(o: ProjectOptions, sdkPath: string, sdkVersion: string): 
     return `# ${o.name}
 
 A nornRTOS application for the ${board.label} (${board.cpu}), started by nornForge's new
-project guide against nornRTOS ${sdkVersion || 'from the public sources'}.
+project guide against nornRTOS ${sdk.custom ? `of the tree ${sdk.path}` : sdk.version}.
 
 | Priority | Task | Runs | Does |
 |---|---|---|---|
@@ -401,9 +406,12 @@ and the port too. From a terminal:
 ${board.sim ? `    make sim            run it in ${board.sim}\n` : ''}    make upload         build what changed and write the image to the board (PORT=...)
     make flash          write the image that is built, without building
 
-The SDK is the nornRTOS tree at \`${sdkPath}\`
-(\`NORN_RTOS\` in the Makefile). nornForge keeps it at the newest public release; the
-command "nornForge: Update nornRTOS SDK" fetches it again. The compilers are found as
+${sdk.custom
+    ? `The SDK is the nornRTOS tree at \`${sdk.path}\` (\`NORN_RTOS\` in the Makefile).`
+    : `The project builds with nornRTOS ${sdk.version} (\`NORNRTOS_VERSION\` in the Makefile),
+which nornForge fetches from the public sources to ~/.nornforge/sdk/versions. "nornForge:
+Change nornRTOS Version" moves it to another release; \`NORN_RTOS\` can name a tree of
+your own instead.`} The compilers are the ones nornForge installed (~/.nornforge/tools.mk), or where
 the SDK's own Makefiles say (modules/nornCore/port/*/arch.mk).
 
 ## The editor
@@ -462,7 +470,7 @@ export function settingsJson(): object {
     };
 }
 
-export function generateProject(o: ProjectOptions, sdkPath: string, sdkVersion: string, mk: ModuleMakefiles = {}): GeneratedFile[] {
+export function generateProject(o: ProjectOptions, sdk: SdkPin, mk: ModuleMakefiles = {}): GeneratedFile[] {
     const files: GeneratedFile[] = [];
     if (has(o, 'nornWIFI')) {
         files.push({ path: 'include/nw_secrets.h', content: secrets(o, false) }, { path: 'include/nw_secrets.example.h', content: secrets(o, true) });
@@ -472,8 +480,8 @@ export function generateProject(o: ProjectOptions, sdkPath: string, sdkVersion: 
         { path: 'src/main.c', content: mainSource(o) },
         { path: 'include/rtos_config.h', content: rtosConfig(o) },
         { path: 'app.mk', content: appMk(o, mk) },
-        { path: 'Makefile', content: makefile(o, sdkPath) },
-        { path: 'README.md', content: readme(o, sdkPath, sdkVersion) },
+        { path: 'Makefile', content: makefile(o, sdk) },
+        { path: 'README.md', content: readme(o, sdk) },
         { path: '.theia/tasks.json', content: JSON.stringify(tasksJson(o), undefined, 2) + '\n' },
         { path: '.theia/settings.json', content: JSON.stringify(settingsJson(), undefined, 2) + '\n' },
         { path: '.gitignore', content: has(o, 'nornWIFI') ? 'build/\n# the network\'s password\ninclude/nw_secrets.h\n' : 'build/\n' }

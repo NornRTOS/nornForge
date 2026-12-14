@@ -96,6 +96,7 @@ export class NornForgeRunContribution implements CommandContribution, FrontendAp
         commands.registerCommand(NornForgeRunCommands.MONITOR, { execute: () => this.runner.toggleMonitor() });
         commands.registerCommand(NornForgeRunCommands.SELECT_PORT, { execute: () => this.runner.selectPort() });
         commands.registerCommand(NornForgeRunCommands.SELECT_PROJECT, { execute: () => this.runner.selectProject() });
+        commands.registerCommand(NornForgeRunCommands.CHANGE_VERSION, { execute: () => this.runner.changeVersion() });
     }
 
     /** Not awaited: the application is ready only after every onStart has returned. */

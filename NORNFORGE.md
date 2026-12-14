@@ -7,12 +7,18 @@ Blueprint's, and its own README.md describes how to build and package it.
 
 ## What the extension adds
 
-- **The nornRTOS SDK from the public sources.** At start-up the backend brings a clone
-  of https://github.com/NornRTOS/nornRTOS (with its submodules: the kernel and the
-  modules) up to the newest public commit, in `~/.nornforge/sdk/nornRTOS`. The first
-  start clones it. The command "nornForge: Update nornRTOS SDK" does the same on demand.
-  A tree with local changes that cannot be fast-forwarded is left as it is, and the IDE
-  says so.
+- **nornRTOS releases from the public sources, one per project.** Each release of
+  https://github.com/NornRTOS/nornRTOS (its `v1.2.3` tags) is fetched with its submodules
+  (the kernel and the modules) to `~/.nornforge/sdk/versions/<tag>`, the newest one at
+  start-up. A project names its release in its Makefile (`NORNRTOS_VERSION = v0.2.1`)
+  and keeps it until "nornForge: Change nornRTOS Version" moves it; the status bar shows
+  it, and when a newer one is out. A project opened on a machine without its release
+  gets it fetched; a project of before the releases (on the one shared SDK of then) is
+  pinned to the release that SDK had.
+- **Internal work on a development tree**, not guided: `NORNFORGE_SDK_URL` takes the
+  releases from another source, `NORNFORGE_SDK_DIR` makes a tree of one's own the IDE's
+  SDK (new projects then name its path), and a project's `NORN_RTOS = <tree>` builds that
+  one project against any tree.
 - **File > New > New nornRTOS Project...**, a guide of four pages:
   - Project: the name and the board. The boards are read from the installed SDK
     (nornCore's Makefile), so a board appears when a public release has it.
@@ -78,9 +84,9 @@ Blueprint's, and its own README.md describes how to build and package it.
 
 | Environment variable | Meaning | Default |
 |---|---|---|
-| `NORNFORGE_SDK_DIR` | where the SDK is kept | `~/.nornforge/sdk/nornRTOS` |
-| `NORNFORGE_SDK_URL` | where it is fetched from | the public repository |
-| `NORNFORGE_SDK_AUTO_UPDATE=0` | no fetch at start-up | fetch |
+| `NORNFORGE_SDK_URL` | where the releases come from | the public repository |
+| `NORNFORGE_SDK_DIR` | a tree of one's own instead of the releases | none |
+| `NORNFORGE_SDK_AUTO_UPDATE=0` | no look for a newer release at start-up | look |
 
 ## Licence
 

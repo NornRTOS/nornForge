@@ -29,7 +29,8 @@ if (errors.length > 0) {
     console.error(errors.join('\n'));
     process.exit(1);
 }
-for (const f of generateProject(options, path.resolve(sdk), 'cli', makefileMap(path.resolve(sdk)))) {
+// From the command line the SDK is the tree named: the project keeps its path (no release pinned).
+for (const f of generateProject(options, { path: path.resolve(sdk), version: '', custom: true }, makefileMap(path.resolve(sdk)))) {
     const target = path.join(out, f.path);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, f.content);

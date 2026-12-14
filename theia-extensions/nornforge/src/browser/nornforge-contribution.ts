@@ -30,7 +30,7 @@ const LOCATION_KEY = 'nornforge.projectsLocation';
 
 export namespace NornForgeCommands {
     export const NEW_PROJECT: Command = { id: 'nornforge.newProject', category: 'nornForge', label: 'New nornRTOS Project...' };
-    export const UPDATE_SDK: Command = { id: 'nornforge.updateSdk', category: 'nornForge', label: 'Update nornRTOS SDK' };
+    export const UPDATE_SDK: Command = { id: 'nornforge.updateSdk', category: 'nornForge', label: 'Fetch the Newest nornRTOS Release' };
 }
 
 @injectable()
@@ -55,13 +55,13 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
     }
 
     protected async updateSdk(): Promise<void> {
-        const progress = await this.messageService.showProgress({ text: 'Fetching the newest public nornRTOS...' });
+        const progress = await this.messageService.showProgress({ text: 'Looking for the newest nornRTOS release...' });
         try {
             const sdk = await this.service.updateSdk();
             if (sdk.problem) {
                 this.messageService.warn(sdk.problem);
             } else {
-                this.messageService.info(`nornRTOS ${sdk.version} is installed at ${sdk.path}.`);
+                this.messageService.info(`nornRTOS ${sdk.version} is the newest release; new projects are made with it. Projects keep theirs until you change it.`);
             }
         } finally {
             progress.cancel();

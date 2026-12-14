@@ -31,6 +31,8 @@ export interface ProjectInfo {
     folder: string;
     name: string;
     board: string;
+    /** Its nornRTOS release (NORNRTOS_VERSION), or '' for a tree of its own. */
+    version: string;
     /** The Makefile has `make flash` (upload without building); older projects do not. */
     hasFlash: boolean;
 }
@@ -76,6 +78,14 @@ export interface NornForgeService {
     toolsForBoard(board: string): Promise<ToolState[]>;
     /** Downloads and installs one tool (download, venv) under ~/.nornforge/tools. */
     installTool(id: string): Promise<void>;
+    /**
+     * A project ready to build: pinned to a release (a project of before the versions,
+     * which used the one shared SDK, is pinned to the release that SDK has) and that
+     * release fetched. Says what it did.
+     */
+    prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; problem?: string }>;
+    /** The project to another release: fetched, the Makefile's pin, the editor's index. */
+    setProjectVersion(folder: string, version: string): Promise<void>;
     setUserState(key: string, value: unknown): Promise<void>;
     /** The nornRTOS projects in these folders (URIs) and up to three levels below them. */
     findProjects(roots: string[]): Promise<ProjectInfo[]>;

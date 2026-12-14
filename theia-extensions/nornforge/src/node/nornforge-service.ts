@@ -33,6 +33,7 @@ import { generateProject } from '../common/generator';
 import { writeCompileDatabase } from './compile-database';
 import { makefileMap, sdkModules } from './sdk-modules';
 import { installTool, toolState } from './tool-installer';
+import { LEGACY_SDK_DIR, compareVersions, ensureVersion, git, installedVersions, isVersion, projectSdk, remoteVersions, versionDir, writePin } from './sdk-versions';
 import { TOOLS, ToolState, toolsFor } from '../common/tools';
 import { boardInfo } from '../common/model';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
@@ -44,12 +45,16 @@ export const SDK_URL_DEFAULT = 'https://github.com/NornRTOS/nornRTOS.git';
 @injectable()
 export class NornForgeServiceImpl implements NornForgeService, BackendApplicationContribution {
 
-    protected readonly sdkPath = process.env.NORNFORGE_SDK_DIR || path.join(os.homedir(), '.nornforge', 'sdk', 'nornRTOS');
+    /** A tree of one's own instead of the releases (internal work on a development tree). */
+    protected readonly customDir = process.env.NORNFORGE_SDK_DIR || '';
+    /** Where the releases come from: the public nornRTOS, or NORNFORGE_SDK_URL. */
     protected readonly sdkUrl = process.env.NORNFORGE_SDK_URL || SDK_URL_DEFAULT;
     protected updating: Promise<SdkInfo> | undefined;
     protected lastProblem: string | undefined;
+    protected remote: string[] = [];
+    protected current = '';
 
-    /** At start-up: the newest SDK, in the background. The IDE does not wait for it. */
+    /** At start-up: the newest release, in the background. The IDE does not wait for it. */
     onStart(): void {
         if (process.env.NORNFORGE_SDK_AUTO_UPDATE !== '0') {
             this.updateSdk().catch(e => console.error('nornForge: SDK update failed', e));
@@ -59,6 +64,10 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
     async getSdkInfo(): Promise<SdkInfo> {
         if (this.updating) {
             return this.updating;
+        }
+        if (!this.current && !this.customDir) {
+            const installed = await installedVersions();
+            this.current = installed[0] ?? '';
         }
         return this.readSdk();
     }
@@ -70,45 +79,45 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return this.updating;
     }
 
+    /** The releases of the source, and the newest of them fetched. Offline, the newest
+        one already here. */
     protected async doUpdate(): Promise<SdkInfo> {
         this.lastProblem = undefined;
+        if (this.customDir) {
+            return this.readSdk();
+        }
         try {
-            if (!fs.existsSync(path.join(this.sdkPath, '.git'))) {
-                await fs.ensureDir(path.dirname(this.sdkPath));
-                await this.git(path.dirname(this.sdkPath), ['clone', '--recurse-submodules', this.sdkUrl, this.sdkPath]);
-            } else {
-                // The public tree only moves forward, a commit per release. A tree with
-                // changes of the user's own is left as it is, and said so.
-                await this.git(this.sdkPath, ['fetch', '--tags', 'origin']);
-                const head = (await this.git(this.sdkPath, ['rev-parse', '--abbrev-ref', 'origin/HEAD']).catch(() => 'origin/main')).trim();
-                await this.git(this.sdkPath, ['merge', '--ff-only', head]);
-                await this.git(this.sdkPath, ['submodule', 'update', '--init', '--recursive']);
+            this.remote = await remoteVersions(this.sdkUrl);
+            if (this.remote.length === 0) {
+                throw new Error(`${this.sdkUrl} has no release (no v1.2.3 tag)`);
             }
+            await ensureVersion(this.sdkUrl, this.remote[0]);
+            this.current = this.remote[0];
         } catch (e) {
-            const text = (e instanceof Error ? e.message : String(e)).trim().split('\n').slice(-3).join(' ');
-            this.lastProblem = fs.existsSync(path.join(this.sdkPath, 'modules', 'nornCore'))
-                ? `The SDK could not be brought up to date (the installed one is used): ${text}`
-                : `The SDK could not be fetched from ${this.sdkUrl}: ${text}`;
+            const text = (e instanceof Error ? e.message : String(e)).trim().split('\n').slice(-2).join(' ');
+            const installed = await installedVersions();
+            this.current = installed[0] ?? '';
+            this.lastProblem = this.current
+                ? `The releases could not be looked up (nornRTOS ${this.current}, already here, is used): ${text}`
+                : `nornRTOS could not be fetched from ${this.sdkUrl}: ${text}`;
         }
         return this.readSdk();
     }
 
-    protected git(cwd: string, args: string[]): Promise<string> {
-        return new Promise((resolve, reject) => {
-            execFile('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
-                (error, stdout, stderr) => error ? reject(new Error(stderr || error.message)) : resolve(stdout));
-        });
-    }
-
     protected async readSdk(): Promise<SdkInfo> {
-        const info: SdkInfo = { path: '', version: '', url: this.sdkUrl, boards: [], modules: [], knownFlags: [], problem: this.lastProblem };
-        const core = path.join(this.sdkPath, 'modules', 'nornCore');
-        if (!fs.existsSync(path.join(core, 'Makefile'))) {
-            info.problem = info.problem ?? `There is no nornRTOS SDK at ${this.sdkPath} yet.`;
+        const dir = this.customDir || (this.current ? versionDir(this.current) : '');
+        const installed = await installedVersions();
+        const info: SdkInfo = {
+            path: '', version: '', custom: !!this.customDir, url: this.sdkUrl, boards: [], modules: [], knownFlags: [],
+            versions: Array.from(new Set([...this.remote, ...installed])).sort(compareVersions), problem: this.lastProblem
+        };
+        const core = path.join(dir, 'modules', 'nornCore');
+        if (!dir || !fs.existsSync(path.join(core, 'Makefile'))) {
+            info.problem = info.problem ?? `There is no nornRTOS here yet${dir ? ` (${dir})` : ''}.`;
             return info;
         }
-        info.path = this.sdkPath;
-        info.version = (await this.git(this.sdkPath, ['describe', '--tags', '--always']).catch(() => '')).trim();
+        info.path = dir;
+        info.version = this.customDir ? (await git(dir, ['describe', '--tags', '--always']).catch(() => '')).trim() || 'custom' : this.current;
         // The boards are the ARCH_<board> = <arch> lines of nornCore's Makefile.
         const makefile = await fs.readFile(path.join(core, 'Makefile'), 'utf8');
         for (const m of makefile.matchAll(/^ARCH_([A-Za-z0-9_-]+)\s*=\s*(\w+)/gm)) {
@@ -116,13 +125,52 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
                 info.boards.push({ id: m[1], arch: m[2] });
             }
         }
-        info.modules = sdkModules(this.sdkPath);
+        info.modules = sdkModules(dir);
         const template = path.join(core, 'config', 'rtos_config.template.h');
         if (fs.existsSync(template)) {
             const text = await fs.readFile(template, 'utf8');
             info.knownFlags = Array.from(new Set(Array.from(text.matchAll(/\b(RTOS_CFG_[A-Z0-9_]+)\b/g), m => m[1])));
         }
         return info;
+    }
+
+    async prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; problem?: string }> {
+        const dir = FileUri.fsPath(new URI(folder));
+        let { version, sdk, legacy } = await projectSdk(dir);
+        let pinned = false;
+        try {
+            if (legacy) {
+                // Made when nornForge kept one SDK for every project: pinned to the release
+                // that SDK is at, so that a newer one does not change the project.
+                version = (await git(LEGACY_SDK_DIR, ['describe', '--tags', '--abbrev=0']).catch(() => '')).trim();
+                if (!isVersion(version)) {
+                    return { version: '', pinned: false, fetched: false, problem: `the release of ${LEGACY_SDK_DIR} is not known` };
+                }
+                await writePin(dir, version);
+                pinned = true;
+                sdk = versionDir(version);
+            }
+            if (!version) {
+                return { version: '', pinned, fetched: false };     // a tree of its own
+            }
+            const had = await fs.pathExists(path.join(sdk, 'modules', 'nornCore', 'Makefile'));
+            if (!had) {
+                await ensureVersion(this.sdkUrl, version);
+            }
+            if (pinned || !had) {
+                await this.updateCompileDatabase(folder).catch(() => undefined);
+            }
+            return { version, pinned, fetched: !had };
+        } catch (e) {
+            return { version, pinned, fetched: false, problem: (e instanceof Error ? e.message : String(e)).split('\n').slice(-1)[0] };
+        }
+    }
+
+    async setProjectVersion(folder: string, version: string): Promise<void> {
+        const dir = FileUri.fsPath(new URI(folder));
+        await ensureVersion(this.sdkUrl, version);
+        await writePin(dir, version);
+        await this.updateCompileDatabase(folder).catch(() => undefined);
     }
 
     async createProject(parent: string, options: ProjectOptions): Promise<CreatedProject> {
@@ -138,7 +186,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         if (fs.existsSync(folder)) {
             throw new Error(`${folder} exists already.`);
         }
-        for (const file of generateProject(options, sdk.path, sdk.version, makefileMap(sdk.path))) {
+        for (const file of generateProject(options, { path: sdk.path, version: sdk.version, custom: sdk.custom }, makefileMap(sdk.path))) {
             await fs.outputFile(path.join(folder, file.path), file.content);
         }
         // For the editor at once; a toolchain that is not there yet only means it comes with the first build.
@@ -165,8 +213,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
 
     async updateCompileDatabase(folder: string): Promise<{ files: number, problem?: string }> {
         const dir = FileUri.fsPath(new URI(folder));
-        const makefile = await fs.readFile(path.join(dir, 'Makefile'), 'utf8').catch(() => '');
-        const sdk = /^NORN_RTOS\s*\??=\s*(\S+)/m.exec(makefile)?.[1];
+        const { sdk } = await projectSdk(dir);
         if (!sdk) {
             return { files: 0, problem: 'the Makefile names no NORN_RTOS' };
         }
@@ -253,7 +300,8 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
                         folder: FileUri.create(dir).toString(),
                         name: /^APP\s*:?=\s*(\S+)/m.exec(makefile)?.[1] ?? path.basename(dir),
                         board: /^BOARD\s*\??=\s*(\S+)/m.exec(appMk)?.[1] ?? '',
-                        hasFlash: /^flash:/m.test(makefile)
+                        hasFlash: /^flash:/m.test(makefile),
+                        version: /^NORNRTOS_VERSION\s*:?=\s*(\S+)/m.exec(makefile)?.[1] ?? ''
                     });
                     return;                         // a project's subfolders are its own
                 }

@@ -323,8 +323,12 @@ export interface ProjectOptions {
 export interface SdkInfo {
     /** Where the nornRTOS tree is, or '' when there is none yet. */
     path: string;
-    /** `git describe` of the tree. */
+    /** Its release (v0.2.1), or `git describe` of a tree of one's own. */
     version: string;
+    /** A tree of one's own (NORNFORGE_SDK_DIR), not a release nornForge fetched. */
+    custom: boolean;
+    /** The releases the source has, newest first; the installed ones when it cannot be asked. */
+    versions: string[];
     /** The source it was fetched from. */
     url: string;
     boards: { id: string; arch: string }[];
