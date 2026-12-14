@@ -37,7 +37,8 @@ export const NORNFORGE_TOOLBAR_GROUPS: ToolbarItemDeflated[][] = [
         button(NornForgeRunCommands.BUILD, 'Build: compile the project and the kernel (make)'),
         button(NornForgeRunCommands.UPLOAD, 'Upload: write the image that is built to the board, without building'),
         button(NornForgeRunCommands.BUILD_UPLOAD, 'Build and Upload'),
-        button(NornForgeRunCommands.MONITOR, 'Serial Monitor: the board\'s console')
+        button(NornForgeRunCommands.MONITOR, 'Serial Monitor: the board\'s console'),
+        button(NornForgeRunCommands.DEBUG, 'Debug in the Emulator: breakpoints and stepping in QEMU (ESP32) or simavr (AVR)')
     ],
     [{ id: NORNFORGE_TOOLBAR_STATUS, group: 'contributed' }]
 ];
@@ -97,6 +98,7 @@ export class NornForgeRunContribution implements CommandContribution, FrontendAp
         commands.registerCommand(NornForgeRunCommands.SELECT_PORT, { execute: () => this.runner.selectPort() });
         commands.registerCommand(NornForgeRunCommands.SELECT_PROJECT, { execute: () => this.runner.selectProject() });
         commands.registerCommand(NornForgeRunCommands.CHANGE_VERSION, { execute: () => this.runner.changeVersion() });
+        commands.registerCommand(NornForgeRunCommands.DEBUG, { execute: () => this.runner.debug() });
     }
 
     /** Not awaited: the application is ready only after every onStart has returned. */
@@ -111,20 +113,38 @@ export class NornForgeRunContribution implements CommandContribution, FrontendAp
         }
         await this.appState.reachedState('ready');
         await toolbar.ready;
-        const KEY = 'nornforge.toolbar.added';
         const items = toolbar.toolbarItems;
-        if (!items || await this.service.getUserState<boolean>(KEY, false)) {
+        if (!items) {
             return;
         }
-        const ids = new Set(NORNFORGE_TOOLBAR_GROUPS.flat().map(i => i.id));
-        const present = Object.values(items.items).some(column => column.some(group => group.some(item => ids.has(item.id))));
-        if (!present) {
-            const tree = JSON.parse(JSON.stringify(items)) as DeflatedToolbarTree;
+        // The buttons nornForge has offered so far: a button new since then goes into the
+        // group once; one the user took out stays out.
+        const OFFERED = 'nornforge.toolbar.offered';
+        const offered = new Set(await this.service.getUserState<string[]>(OFFERED, []));
+        if (await this.service.getUserState<boolean>('nornforge.toolbar.added', false) && offered.size === 0) {
+            ['nornforge.build', 'nornforge.upload', 'nornforge.buildUpload', 'nornforge.monitor', NORNFORGE_TOOLBAR_STATUS].forEach(id => offered.add(id));
+        }
+        const all = NORNFORGE_TOOLBAR_GROUPS.flat();
+        const tree = JSON.parse(JSON.stringify(items)) as DeflatedToolbarTree;
+        const present = new Set(Object.values(tree.items).flatMap(column => column.flatMap(group => group.map(item => item.id))));
+        const fresh = all.filter(i => !offered.has(i.id) && !present.has(i.id));
+        if (fresh.length > 0) {
             const center = tree.items[ToolbarAlignment.CENTER].filter(g => g.length > 0);
-            tree.items[ToolbarAlignment.CENTER] = [...NORNFORGE_TOOLBAR_GROUPS.map(g => [...g]), ...center];
+            const ours = center.find(g => g.some(i => i.id === 'nornforge.build'));
+            if (!present.has('nornforge.build') && offered.size === 0) {
+                tree.items[ToolbarAlignment.CENTER] = [...NORNFORGE_TOOLBAR_GROUPS.map(g => [...g]), ...center];
+            } else if (ours) {
+                ours.push(...fresh.filter(i => i.id !== NORNFORGE_TOOLBAR_STATUS));
+            } else {
+                center.unshift(fresh.filter(i => i.id !== NORNFORGE_TOOLBAR_STATUS));
+                tree.items[ToolbarAlignment.CENTER] = center;
+            }
             // writeToFile is the provider's own way to change the toolbar (toolbar.json).
             await (toolbar as unknown as { writeToFile(path: string[], value: unknown): Promise<boolean> }).writeToFile([], tree);
         }
-        await this.service.setUserState(KEY, true);  // once, for every workspace: a group the user removes stays removed
+        all.forEach(i => offered.add(i.id));
+        await this.service.setUserState(OFFERED, [...offered]);
+        await this.service.setUserState('nornforge.toolbar.added', true);
     }
+
 }

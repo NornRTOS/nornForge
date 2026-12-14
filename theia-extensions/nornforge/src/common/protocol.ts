@@ -84,6 +84,9 @@ export interface NornForgeService {
      * release fetched. Says what it did.
      */
     prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; moved: boolean; problem?: string }>;
+    /** The GDB extension's launch configuration for debugging the project in its emulator
+        (after make DEBUG=1), or why there is none. */
+    emulatorDebugConfiguration(folder: string, board?: string): Promise<{ configuration?: object, problem?: string }>;
     /** The project to another release: fetched, the Makefile's pin, the editor's index. */
     setProjectVersion(folder: string, version: string): Promise<void>;
     setUserState(key: string, value: unknown): Promise<void>;

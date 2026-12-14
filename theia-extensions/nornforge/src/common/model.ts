@@ -58,6 +58,14 @@ export const BOARD_CATALOGUE: BoardInfo[] = [
     }
 ];
 
+/** Boards without an emulator of their own, debugged in QEMU as the SDK's test bench of
+    the same port: the kernel and the application's code run there; the board's USB
+    console, Wi-Fi and PIO do not (debugging on the board is nornForge plan step 4b). */
+export const EMULATOR_STAND_IN: { [board: string]: { board: string, label: string } } = {
+    pico2w: { board: 'mps2-an505', label: 'an MPS2-AN505, a Cortex-M33 as the RP2350\'s' },
+    blackpill_f401: { board: 'netduinoplus2', label: 'a Netduino Plus 2, an STM32F405 of the F401\'s family' }
+};
+
 /** Boards of the SDK that are test benches, not something to start a project on. */
 export const HIDDEN_BOARDS = ['mps2-an505', 'netduinoplus2'];
 

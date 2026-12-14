@@ -29,6 +29,8 @@ export interface ToolSpec {
     boards?: string[];
     /** Only for `make sim`. */
     sim?: boolean;
+    /** Only for the debugger (nornForge: Debug in the Emulator). */
+    debug?: boolean;
     /** download: the archive (Linux x86_64), its sha256, and its size for the progress. */
     url?: string;
     sha256?: string;
@@ -74,6 +76,12 @@ export const TOOLS: ToolSpec[] = [
         makeVar: { name: 'ESP_PYTHON', value: 'bin/python' }
     },
     {
+        id: 'xtensa-gdb', label: 'GDB for the ESP32 (debugging)', version: '17.1_20260402', kind: 'download', archs: ['xtensa'], debug: true,
+        url: 'https://github.com/espressif/binutils-gdb/releases/download/esp-gdb-v17.1_20260402/xtensa-esp-elf-gdb-17.1_20260402-x86_64-linux-gnu.tar.gz',
+        sha256: '73bc6c4e50b06dceb60e94b53aded61b7769be3cf563572269d9c8d643db8e95', megabytes: 41,
+        check: 'bin/xtensa-esp32-elf-gdb'
+    },
+    {
         id: 'avr-gcc', label: 'AVR GCC and avr-libc', version: 'the distribution\'s', kind: 'system', archs: ['avr'],
         check: 'avr-gcc', apt: ['gcc-avr', 'avr-libc', 'binutils-avr']
     },
@@ -84,6 +92,14 @@ export const TOOLS: ToolSpec[] = [
     {
         id: 'simavr', label: 'simavr (make sim on the AVR)', version: 'the distribution\'s', kind: 'system', archs: ['avr'], sim: true,
         check: 'simavr', apt: ['simavr']
+    },
+    {
+        id: 'avr-gdb', label: 'GDB for the AVR (debugging)', version: 'the distribution\'s', kind: 'system', archs: ['avr'], debug: true,
+        check: 'avr-gdb', apt: ['gdb-avr']
+    },
+    {
+        id: 'qemu-system-arm', label: 'QEMU for Cortex-M (debugging)', version: 'the distribution\'s', kind: 'system', archs: ['arm'], debug: true,
+        check: 'qemu-system-arm', apt: ['qemu-system-arm']
     },
     {
         id: 'dfu-util', label: 'dfu-util (upload to the Black Pill)', version: 'the distribution\'s', kind: 'system', archs: ['arm'],

@@ -97,6 +97,26 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## Debugging in the emulator
+
+The toolbar's Debug button builds the project for the debugger (`make DEBUG=1`: -Og -g3
+in build/debug-<board>), starts the emulator with its GDB stub and connects the board's
+GDB through Blueprint's GDB extension (cdt-gdb-vscode, type gdbtarget): breakpoints,
+stepping, variables, registers and the call stack, the board's console in the Debug
+Console.
+
+| Board | Emulator | GDB |
+|---|---|---|
+| esp32 | Espressif's QEMU (nornCore's qemu_run.py's flash, `-gdb -S`) | Espressif's xtensa-esp-elf-gdb 17.1 (a nornForge tool) |
+| mega2560, uno | simavr `-g` | avr-gdb (gdb-avr) |
+| pico2w | QEMU as mps2-an505, the SDK's Cortex-M33 test bench | the Arm GNU Toolchain's |
+| blackpill_f401 | QEMU as netduinoplus2, the SDK's STM32F4 test bench | the Arm GNU Toolchain's |
+
+The Pico 2 W and the Black Pill have no emulator of their own: their projects are built
+for the test bench of the same port, where the kernel and the application's code run but
+the USB console (a UART there), Wi-Fi and the PIO do not; a project with nornWIFI does
+not build there. Debugging on the boards themselves is a later step (SWD probes).
+
 ## A project's settings: .norn
 
 A project's own settings, tasks and launch configurations are in `.norn/` (settings.json,

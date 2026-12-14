@@ -31,6 +31,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { generateProject } from '../common/generator';
 import { writeCompileDatabase } from './compile-database';
+import { emulatorDebugConfiguration } from './debug-emulator';
 import { makefileMap, sdkModules } from './sdk-modules';
 import { NORN_CONFIG_FOLDER } from '../common/norn-configurations';
 import { installTool, toolState } from './tool-installer';
@@ -175,6 +176,11 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         } catch (e) {
             return { version, pinned, fetched: false, moved, problem: (e instanceof Error ? e.message : String(e)).split('\n').slice(-1)[0] };
         }
+    }
+
+    emulatorDebugConfiguration(folder: string, board?: string): Promise<{ configuration?: object, problem?: string }> {
+        const dir = FileUri.fsPath(new URI(folder));
+        return emulatorDebugConfiguration(dir, `${path.basename(dir)}: debug in the emulator${board ? ` (as ${board})` : ''}`, board);
     }
 
     async setProjectVersion(folder: string, version: string): Promise<void> {

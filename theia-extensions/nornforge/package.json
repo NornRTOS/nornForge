@@ -4,6 +4,7 @@
   "description": "nornForge: the nornRTOS SDK from its public sources and a new-project guide",
   "dependencies": {
     "@theia/core": "1.66.2",
+    "@theia/debug": "1.66.2",
     "@theia/editor": "1.66.2",
     "@theia/filesystem": "1.66.2",
     "@theia/getting-started": "1.66.2",

@@ -314,6 +314,7 @@ export function makefile(o: ProjectOptions, sdk: SdkPin): string {
 #   make upload     build what changed, then write the image to the board  (PORT=...)
 #   make flash      write the image that is built, without building        (PORT=...)
 #   make monitor    the board's console, where the SDK has a monitor for it
+#   make DEBUG=1    the same in build/debug-<board>, for the debugger (-Og -g3)
 #   make clean
 #
 # PORT is the board's serial port; without it the SDK's default for the board is used.
@@ -331,10 +332,20 @@ include app.mk
 # the file the SDK finds them where its own makefiles say.
 -include $(HOME)/.nornforge/tools.mk
 
+# make DEBUG=1 ...: a build for the debugger, in build/debug-<board> of its own: -Og keeps the
+# code in the order of the source for stepping, -g3 keeps the macros.
+ifeq ($(DEBUG),1)
+  BUILD_DIR    = $(CURDIR)/build/debug-$(BOARD)
+  DEBUG_CFLAGS = -Og -g3
+else
+  BUILD_DIR    = $(CURDIR)/build
+endif
+CFLAGS_MORE = $(strip $(EXTRA_CFLAGS) $(DEBUG_CFLAGS))
+
 CORE = $(NORN_RTOS)/modules/nornCore
 PASS = APP=$(APP) APPDIR=$(CURDIR)/src PROJECT_DIR=$(CURDIR) BOARD=$(BOARD) NORN_RTOS=$(NORN_RTOS) \\
-       BUILD=$(CURDIR)/build \\
-       $(if $(PORT),PORT=$(PORT)) $(if $(EXTRA_CFLAGS),EXTRA_CFLAGS="$(EXTRA_CFLAGS)") \\
+       BUILD=$(BUILD_DIR) \\
+       $(if $(PORT),PORT=$(PORT)) $(if $(CFLAGS_MORE),EXTRA_CFLAGS="$(CFLAGS_MORE)") \\
        $(if $(SIM_SECONDS),SIM_SECONDS=$(SIM_SECONDS)) $(if $(CPU_MHZ),CPU_MHZ=$(CPU_MHZ))
 CORE_MAKE = MAKEFILES=$(CURDIR)/app.mk $(MAKE) --no-print-directory -C $(CORE)
 

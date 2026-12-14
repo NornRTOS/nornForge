@@ -16,6 +16,8 @@
 import { Command, Emitter, MessageService } from '@theia/core';
 import { FrontendApplicationContribution, QuickPickItem, QuickPickService, StatusBar, StatusBarAlignment, StorageService } from '@theia/core/lib/browser';
 import { FrontendApplicationStateService } from '@theia/core/lib/browser/frontend-application-state';
+import { DebugSessionManager } from '@theia/debug/lib/browser/debug-session-manager';
+import { DebugConfiguration } from '@theia/debug/lib/common/debug-configuration';
 import { WindowService } from '@theia/core/lib/browser/window/window-service';
 import URI from '@theia/core/lib/common/uri';
 import { inject, injectable } from '@theia/core/shared/inversify';
@@ -26,7 +28,7 @@ import { TerminalWidget } from '@theia/terminal/lib/browser/base/terminal-widget
 import { TerminalService } from '@theia/terminal/lib/browser/base/terminal-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { GCC_PROBLEM_MATCHER } from '../common/generator';
-import { boardInfo } from '../common/model';
+import { EMULATOR_STAND_IN, boardInfo } from '../common/model';
 import { NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
 import { NornForgeTools } from './nornforge-tools';
 
@@ -37,6 +39,7 @@ export namespace NornForgeRunCommands {
     export const MONITOR: Command = { id: 'nornforge.monitor', category: 'nornForge', label: 'Serial Monitor', iconClass: 'codicon codicon-plug' };
     export const SELECT_PORT: Command = { id: 'nornforge.selectPort', category: 'nornForge', label: 'Select Serial Port...', iconClass: 'codicon codicon-debug-disconnect' };
     export const SELECT_PROJECT: Command = { id: 'nornforge.selectProject', category: 'nornForge', label: 'Select Project...', iconClass: 'codicon codicon-chip' };
+    export const DEBUG: Command = { id: 'nornforge.debug', category: 'nornForge', label: 'Debug in the Emulator', iconClass: 'codicon codicon-debug-alt' };
     export const CHANGE_VERSION: Command = { id: 'nornforge.changeVersion', category: 'nornForge', label: 'Change nornRTOS Version...', iconClass: 'codicon codicon-tag' };
 }
 
@@ -61,6 +64,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     @inject(TerminalService) protected readonly terminalService: TerminalService;
     @inject(StatusBar) protected readonly statusBar: StatusBar;
     @inject(StorageService) protected readonly storage: StorageService;
+    @inject(DebugSessionManager) protected readonly debugManager: DebugSessionManager;
     @inject(WindowService) protected readonly windowService: WindowService;
     @inject(NornForgeTools) protected readonly tools: NornForgeTools;
     @inject(FrontendApplicationStateService) protected readonly appState: FrontendApplicationStateService;
@@ -354,6 +358,38 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     async buildAndUpload(): Promise<boolean> {
         const p = await this.needProject();
         return !!p && await this.make(p, 'build and upload', ['make', this.uploadCommand(p)], true);
+    }
+
+    /** Build for the debugger (make DEBUG=1), then the emulator with its GDB stub and the
+        board's GDB through the GDB extension: breakpoints, stepping, variables, the call
+        stack. ESP32 in QEMU, the AVR in simavr; the board's console in the Debug Console. */
+    async debug(): Promise<void> {
+        const p = await this.needProject();
+        if (!p) {
+            return;
+        }
+        // A board without an emulator of its own runs as the SDK's test bench of its port.
+        const standIn = EMULATOR_STAND_IN[p.board];
+        if (standIn) {
+            this.messages.info(`The ${boardInfo(p.board).label} has no emulator of its own: ${p.name} runs in QEMU as ${standIn.label}. `
+                + 'The kernel and your code are there; the USB console, Wi-Fi and the PIO are not (the console is a UART in QEMU).');
+        }
+        if (!(await this.make(p, 'build for the debugger', [`make DEBUG=1${standIn ? ` BOARD=${standIn.board}` : ''}`]))) {
+            if (standIn) {
+                this.messages.warn(`${p.name} did not build for ${standIn.board}: a module of the board alone (nornWIFI) cannot run there. Debugging on the board comes later.`);
+            }
+            return;
+        }
+        const result = await this.service.emulatorDebugConfiguration(p.folder, standIn?.board);
+        if (!result.configuration) {
+            this.messages.warn(`${p.name} cannot be debugged in an emulator: ${result.problem}`);
+            if (/not installed/.test(result.problem ?? '')) {
+                await this.tools.ensure(p.board, true);
+            }
+            return;
+        }
+        const configuration = result.configuration as DebugConfiguration;
+        await this.debugManager.start({ name: configuration.name, configuration, workspaceFolderUri: p.folder });
     }
 
     /** make flash writes what is built without building; a project from before it had flash, upload. */

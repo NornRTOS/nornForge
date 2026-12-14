@@ -105,7 +105,7 @@ export async function installTool(t: ToolSpec): Promise<void> {
                 throw new Error(`${t.label}: the download's sha256 is ${sha}, not ${t.sha256}; nothing was installed`);
             }
             await fs.ensureDir(partial);
-            const untar = await run('tar', ['-xJf', archive, '-C', partial, '--strip-components=1']);
+            const untar = await run('tar', ['-xf', archive, '-C', partial, '--strip-components=1']);     // xz or gzip: tar tells
             if (!untar.ok) {
                 throw new Error(`${t.label}: unpacking failed: ${untar.out.split('\n').slice(-2).join(' ')}`);
             }
