@@ -1,0 +1,326 @@
+/* eslint-disable @typescript-eslint/tslint/config */
+/********************************************************************************
+ * Copyright (C) 2026 Tenforward AB.
+ *
+ * Licensed under the Apache License, Version 2.0; see the LICENSE file of this
+ * extension (theia-extensions/nornforge) or http://www.apache.org/licenses/LICENSE-2.0.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ ********************************************************************************/
+/********************************************************************************
+ * nornForge: what the buttons do. Build, upload, build and upload, and the serial
+ * monitor act on one project of the workspace (the one of the file in the editor, or
+ * the one chosen) through its Makefile, with the serial port chosen here.
+ ********************************************************************************/
+
+import { Command, Emitter, MessageService } from '@theia/core';
+import { FrontendApplicationContribution, QuickPickItem, QuickPickService, StatusBar, StatusBarAlignment, StorageService } from '@theia/core/lib/browser';
+import URI from '@theia/core/lib/common/uri';
+import { inject, injectable } from '@theia/core/shared/inversify';
+import { EditorManager } from '@theia/editor/lib/browser';
+import { TaskService } from '@theia/task/lib/browser/task-service';
+import { PanelKind, RevealKind, TaskScope, TaskWatcher } from '@theia/task/lib/common';
+import { TerminalWidget } from '@theia/terminal/lib/browser/base/terminal-widget';
+import { TerminalService } from '@theia/terminal/lib/browser/base/terminal-service';
+import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
+import { GCC_PROBLEM_MATCHER } from '../common/generator';
+import { boardInfo } from '../common/model';
+import { NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
+
+export namespace NornForgeRunCommands {
+    export const BUILD: Command = { id: 'nornforge.build', category: 'nornForge', label: 'Build', iconClass: 'codicon codicon-check' };
+    export const UPLOAD: Command = { id: 'nornforge.upload', category: 'nornForge', label: 'Upload', iconClass: 'codicon codicon-arrow-right' };
+    export const BUILD_UPLOAD: Command = { id: 'nornforge.buildUpload', category: 'nornForge', label: 'Build and Upload', iconClass: 'codicon codicon-rocket' };
+    export const MONITOR: Command = { id: 'nornforge.monitor', category: 'nornForge', label: 'Serial Monitor', iconClass: 'codicon codicon-plug' };
+    export const SELECT_PORT: Command = { id: 'nornforge.selectPort', category: 'nornForge', label: 'Select Serial Port...', iconClass: 'codicon codicon-debug-disconnect' };
+    export const SELECT_PROJECT: Command = { id: 'nornforge.selectProject', category: 'nornForge', label: 'Select Project...', iconClass: 'codicon codicon-chip' };
+}
+
+/** The console of every nornRTOS board (hal/uart.h, UART_BAUD_DEFAULT). */
+export const MONITOR_BAUD = 115200;
+
+const PORT_KEY = 'nornforge.port';
+const PROJECT_KEY = 'nornforge.project';
+
+@injectable()
+export class NornForgeRunner implements FrontendApplicationContribution {
+
+    @inject(NornForgeService) protected readonly service: NornForgeService;
+    @inject(WorkspaceService) protected readonly workspaceService: WorkspaceService;
+    @inject(EditorManager) protected readonly editorManager: EditorManager;
+    @inject(QuickPickService) protected readonly quickPick: QuickPickService;
+    @inject(MessageService) protected readonly messages: MessageService;
+    @inject(TaskService) protected readonly taskService: TaskService;
+    @inject(TaskWatcher) protected readonly taskWatcher: TaskWatcher;
+    @inject(TerminalService) protected readonly terminalService: TerminalService;
+    @inject(StatusBar) protected readonly statusBar: StatusBar;
+    @inject(StorageService) protected readonly storage: StorageService;
+
+    protected readonly onDidChangeEmitter = new Emitter<void>();
+    readonly onDidChange = this.onDidChangeEmitter.event;
+
+    protected projects: ProjectInfo[] = [];
+    protected chosenProject = '';
+    /** '' is the SDK's default port for the board. */
+    protected portPath = '';
+    protected portLabel = '';
+    protected monitor: { widget: TerminalWidget, port: string } | undefined;
+    protected readonly exits = new Map<number, number | undefined>();
+    protected readonly exitWaiters = new Map<number, (code: number | undefined) => void>();
+
+    /** Not awaited: the application does not wait for the backend's answers. */
+    onStart(): void {
+        this.start().catch(e => console.error('nornForge: the runner did not start', e));
+    }
+
+    protected async start(): Promise<void> {
+        this.chosenProject = await this.storage.getData<string>(PROJECT_KEY, '');
+        const port = await this.storage.getData<{ path: string, label: string }>(PORT_KEY, { path: '', label: '' });
+        this.portPath = port.path;
+        this.portLabel = port.label;
+        this.taskWatcher.onTaskExit(e => {
+            const waiter = this.exitWaiters.get(e.taskId);
+            if (waiter) {
+                this.exitWaiters.delete(e.taskId);
+                waiter(e.code);
+            } else {
+                this.exits.set(e.taskId, e.code);       // before runTask told us its id
+            }
+        });
+        this.editorManager.onCurrentEditorChanged(() => this.changed());
+        this.workspaceService.onWorkspaceChanged(() => this.refreshProjects());
+        await this.workspaceService.roots;
+        await this.refreshProjects();
+    }
+
+    async refreshProjects(): Promise<void> {
+        const roots = this.workspaceService.tryGetRoots().map(r => r.resource.toString());
+        this.projects = roots.length > 0 ? await this.service.findProjects(roots) : [];
+        this.changed();
+    }
+
+    /** The project the buttons act on: the one of the file in the editor, else the one chosen, else the only one. */
+    get project(): ProjectInfo | undefined {
+        const editor = this.editorManager.currentEditor;
+        if (editor) {
+            const file = editor.editor.uri;
+            const mine = this.projects.find(p => new URI(p.folder).isEqualOrParent(file));
+            if (mine) {
+                return mine;
+            }
+        }
+        return this.projects.find(p => p.folder === this.chosenProject) ?? (this.projects.length === 1 ? this.projects[0] : undefined);
+    }
+
+    get hasProjects(): boolean {
+        return this.projects.length > 0;
+    }
+
+    get portText(): string {
+        return this.portPath ? this.portLabel || this.portPath : 'Port: the board\'s default';
+    }
+
+    get portTooltip(): string {
+        return this.portPath
+            ? `Serial port: ${this.portPath}. Click to choose another.`
+            : 'Serial port: the SDK\'s default for the board. Click to choose one.';
+    }
+
+    projectText(p: ProjectInfo): string {
+        return `${p.name} · ${boardInfo(p.board).label}`;
+    }
+
+    setProject(project: ProjectInfo): void {
+        this.chosenProject = project.folder;
+        this.storage.setData(PROJECT_KEY, project.folder);
+        this.changed();
+    }
+
+    protected changed(): void {
+        this.updateStatusBar();
+        this.onDidChangeEmitter.fire();
+    }
+
+    protected updateStatusBar(): void {
+        if (!this.hasProjects) {
+            this.statusBar.removeElement('nornforge-project');
+            this.statusBar.removeElement('nornforge-port');
+            return;
+        }
+        const p = this.project;
+        this.statusBar.setElement('nornforge-project', {
+            text: `$(chip) ${p ? this.projectText(p) : 'nornRTOS: choose a project'}`,
+            tooltip: 'The nornRTOS project the toolbar\'s buttons act on. Click to choose another.',
+            alignment: StatusBarAlignment.LEFT,
+            priority: 20,
+            command: NornForgeRunCommands.SELECT_PROJECT.id
+        });
+        this.statusBar.setElement('nornforge-port', {
+            text: `$(debug-disconnect) ${this.portText}`,
+            tooltip: this.portTooltip,
+            alignment: StatusBarAlignment.LEFT,
+            priority: 19,
+            command: NornForgeRunCommands.SELECT_PORT.id
+        });
+    }
+
+    async selectProject(): Promise<ProjectInfo | undefined> {
+        await this.refreshProjects();
+        if (this.projects.length === 0) {
+            this.messages.info('There is no nornRTOS project in the workspace: File > New > New nornRTOS Project...');
+            return undefined;
+        }
+        const items: QuickPickItem[] = this.projects.map(p => ({ label: this.projectText(p), description: new URI(p.folder).path.fsPath(), id: p.folder }));
+        const pick = await this.quickPick.show(items, { placeholder: 'The project the buttons act on' });
+        const project = this.projects.find(p => p.folder === pick?.id);
+        if (project) {
+            this.setProject(project);
+        }
+        return project;
+    }
+
+    async selectPort(): Promise<void> {
+        const ports = await this.service.listSerialPorts();
+        const auto: QuickPickItem = { label: 'The board\'s default', description: 'what the SDK uses for the board', id: '' };
+        const items: QuickPickItem[] = [auto, ...ports.map(p => ({
+            label: p.label, description: p.device && p.device !== p.path ? p.device : '', detail: p.path, id: p.path
+        }))];
+        const pick = await this.quickPick.show(items, {
+            placeholder: ports.length === 0 ? 'No serial port found: is the board connected?' : 'The serial port for upload and the monitor'
+        });
+        if (pick) {
+            this.setPort(pick.id ?? '', pick.id ? pick.label : '');
+        }
+    }
+
+    protected setPort(path: string, label: string): void {
+        this.portPath = path;
+        this.portLabel = label;
+        this.storage.setData(PORT_KEY, { path, label });
+        this.changed();
+    }
+
+    /** The project, asked for when it is not clear. */
+    protected async needProject(): Promise<ProjectInfo | undefined> {
+        if (this.projects.length === 0) {
+            await this.refreshProjects();
+        }
+        return this.project ?? this.selectProject();
+    }
+
+    async build(): Promise<boolean> {
+        const p = await this.needProject();
+        return !!p && await this.make(p, 'build', ['make']);
+    }
+
+    async upload(): Promise<boolean> {
+        const p = await this.needProject();
+        return !!p && await this.make(p, 'upload', [this.uploadCommand(p)], true);
+    }
+
+    async buildAndUpload(): Promise<boolean> {
+        const p = await this.needProject();
+        return !!p && await this.make(p, 'build and upload', ['make', this.uploadCommand(p)], true);
+    }
+
+    /** make flash writes what is built without building; a project from before it had flash, upload. */
+    protected uploadCommand(p: ProjectInfo): string {
+        return `make ${p.hasFlash ? 'flash' : 'upload'}${this.portPath ? ' PORT=' + shellQuote(this.portPath) : ''}`;
+    }
+
+    /** One task, the commands one after the other, stopping at the first that fails. The
+        serial monitors let go of their ports for an upload (two programs on one port lose
+        bytes to each other) and go on afterwards, in the same terminal. */
+    protected async make(p: ProjectInfo, what: string, commands: string[], usesPort = false): Promise<boolean> {
+        const paused = usesPort ? await this.service.pauseMonitors() : 0;
+        try {
+            return await this.runTask(p, what, commands);
+        } finally {
+            if (paused > 0) {
+                await this.service.resumeMonitors();
+            }
+        }
+    }
+
+    protected async runTask(p: ProjectInfo, what: string, commands: string[]): Promise<boolean> {
+        const info = await this.taskService.runTask({
+            label: `${p.name}: ${what}`,
+            type: 'shell',
+            command: commands.join(' && '),
+            options: { cwd: new URI(p.folder).path.fsPath() },
+            problemMatcher: [GCC_PROBLEM_MATCHER],
+            presentation: { reveal: RevealKind.Always, panel: PanelKind.Shared, clear: true, showReuseMessage: false, focus: false },
+            _scope: TaskScope.Workspace,
+            _source: 'nornForge'
+        });
+        if (!info) {
+            return false;
+        }
+        return await this.exitOf(info.taskId) === 0;
+    }
+
+    protected exitOf(taskId: number): Promise<number | undefined> {
+        if (this.exits.has(taskId)) {
+            const code = this.exits.get(taskId);
+            this.exits.delete(taskId);
+            return Promise.resolve(code);
+        }
+        return new Promise(resolve => this.exitWaiters.set(taskId, resolve));
+    }
+
+    /** The monitor: shown if it is open, else opened on the chosen port, or on the only port
+        there is, or on one the user picks. */
+    async toggleMonitor(): Promise<void> {
+        if (this.monitor) {
+            this.terminalService.open(this.monitor.widget, { mode: 'activate' });
+            return;
+        }
+        let path = this.portPath;
+        let label = this.portLabel;
+        if (!path) {
+            const ports = await this.service.listSerialPorts();
+            let port: SerialPortInfo | undefined = ports.length === 1 ? ports[0] : undefined;
+            if (ports.length === 0) {
+                this.messages.warn('No serial port found: is the board connected?');
+                return;
+            }
+            if (!port) {
+                const pick = await this.quickPick.show(ports.map(x => ({ label: x.label, description: x.device, detail: x.path, id: x.path })),
+                    { placeholder: 'Which port is the board on?' });
+                port = ports.find(x => x.path === pick?.id);
+            }
+            if (!port) {
+                return;
+            }
+            path = port.path;
+            label = port.label;
+        }
+        await this.openMonitor(path, label);
+    }
+
+    protected async openMonitor(path: string, label: string): Promise<void> {
+        const launch = await this.service.monitorLaunch(path, MONITOR_BAUD);
+        const widget = await this.terminalService.newTerminal({
+            title: `Monitor: ${label || path}`,
+            shellPath: launch.shellPath,
+            shellArgs: launch.shellArgs,
+            env: launch.env,
+            destroyTermOnClose: true,
+            useServerTitle: false
+        });
+        await widget.start();
+        this.terminalService.open(widget, { mode: 'activate' });
+        this.monitor = { widget, port: path };
+        widget.onDidDispose(() => {
+            if (this.monitor?.widget === widget) {
+                this.monitor = undefined;
+                this.changed();
+            }
+        });
+        this.changed();
+    }
+}
+
+function shellQuote(s: string): string {
+    return /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
+}

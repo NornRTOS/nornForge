@@ -35,3 +35,12 @@
     background: var(--theia-inputValidation-warningBackground);
 }
 .nornforge-summary { border-top: 1px solid var(--theia-panel-border); padding-top: 8px; }
+.nornforge-toolbar-status { display: flex; gap: 4px; align-items: center; height: 100%; }
+.nornforge-toolbar-button {
+    display: flex; gap: 4px; align-items: center; padding: 0 6px; height: 22px; border-radius: 4px;
+    cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+    color: var(--theia-foreground);
+}
+.nornforge-toolbar-button:hover { background: var(--theia-toolbar-hoverBackground); }
+.nornforge-toolbar-button:focus-visible { outline: 1px solid var(--theia-focusBorder); }
+.nornforge-toolbar-button span { overflow: hidden; text-overflow: ellipsis; }

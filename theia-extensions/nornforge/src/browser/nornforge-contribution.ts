@@ -25,6 +25,7 @@ import { FileNavigatorCommands } from '@theia/navigator/lib/browser/navigator-co
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { NornForgeService } from '../common/protocol';
 import { NewProjectDialog } from './new-project-dialog';
+import { NornForgeRunner } from './nornforge-runner';
 
 export namespace NornForgeCommands {
     export const NEW_PROJECT: Command = { id: 'nornforge.newProject', category: 'nornForge', label: 'New nornRTOS Project...' };
@@ -41,6 +42,7 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
     @inject(MessageService) protected readonly messageService: MessageService;
     @inject(EditorManager) protected readonly editorManager: EditorManager;
     @inject(CommandService) protected readonly commandService: CommandService;
+    @inject(NornForgeRunner) protected readonly runner: NornForgeRunner;
 
     registerCommands(commands: CommandRegistry): void {
         commands.registerCommand(NornForgeCommands.NEW_PROJECT, { execute: () => this.newProject() });
@@ -106,6 +108,7 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
             const workspaceRoot = inWorkspace ? parent : parent.resolve(options.name);
             const created = await this.service.createProject(parent.toString(), workspaceRoot.toString(), options);
             if (inWorkspace) {
+                await this.runner.refreshProjects();
                 await this.commandService.executeCommand(FileNavigatorCommands.REFRESH_NAVIGATOR.id);
                 await this.commandService.executeCommand(FileNavigatorCommands.REVEAL_IN_NAVIGATOR.id, new URI(created.folder));
                 await this.editorManager.open(new URI(created.mainFile));

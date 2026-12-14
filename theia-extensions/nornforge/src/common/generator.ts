@@ -184,7 +184,8 @@ export function mainSource(o: ProjectOptions): string {
  * the highest priority that is not blocked. A task blocks when it waits (for time, for a
  * semaphore), and that is how lower priorities get to run.
  *
- *     Terminal > Run Task...   build, simulate, upload and monitor (.theia/tasks.json)
+ *     the toolbar              build, upload, build and upload, serial monitor, the port
+ *     Terminal > Run Task...   the same as make targets, and the emulator (.theia/tasks.json)
  *     rtos_config.h            the kernel's configuration for this application
  *     README.md                the same from a terminal, and where the SDK is
  */
@@ -281,10 +282,12 @@ export function makefile(o: ProjectOptions, sdkPath: string): string {
 #
 #   make            the image, in build/
 #   make sim        run it in the emulator, where the board has one
-#   make upload     flash the board             (PORT=/dev/ttyUSB0)
-#   make monitor    the board's console
+#   make upload     build what changed, then write the image to the board  (PORT=...)
+#   make flash      write the image that is built, without building        (PORT=...)
+#   make monitor    the board's console, where the SDK has a monitor for it
 #   make clean
 #
+# PORT is the board's serial port; without it the SDK's default for the board is used.
 # NORN_RTOS is the nornRTOS tree. nornForge keeps the newest public one in
 # ~/.nornforge/sdk/nornRTOS; point it elsewhere to build against a tree of your own.
 
@@ -296,13 +299,29 @@ PASS = APP=$(APP) APPDIR=$(CURDIR) BOARD=$(BOARD) NORN_RTOS=$(NORN_RTOS) BUILD=$
        $(if $(PORT),PORT=$(PORT)) $(if $(EXTRA_CFLAGS),EXTRA_CFLAGS="$(EXTRA_CFLAGS)") \\
        $(if $(SIM_SECONDS),SIM_SECONDS=$(SIM_SECONDS)) $(if $(CPU_MHZ),CPU_MHZ=$(CPU_MHZ))
 
-.PHONY: all image sim upload monitor clean
+.PHONY: all image sim upload flash monitor clean sdk
+
+CORE = $(NORN_RTOS)/modules/nornCore
 
 all: image
 
-image sim upload monitor:
-\t@test -d "$(NORN_RTOS)/modules/nornCore" || { echo "no nornRTOS SDK at $(NORN_RTOS): run 'nornForge: Update nornRTOS SDK' in the IDE"; exit 1; }
-\t$(MAKE) --no-print-directory -C $(NORN_RTOS)/modules/nornCore $@ $(PASS)
+image sim upload monitor: sdk
+\t$(MAKE) --no-print-directory -C $(CORE) $@ $(PASS)
+
+# The files upload writes are asked of nornCore's Makefile (the prerequisites of its
+# upload rule) and handed back to it with -o: "do not remake these". Nothing is built;
+# an image that is not there yet is a message.
+flash: sdk
+\t@images="$$($(MAKE) -s --no-print-directory -C $(CORE) -p -n upload $(PASS) 2>/dev/null | sed -n 's/^upload: //p')"; \\
+\t test -n "$$images" || { echo "make flash: the SDK did not say which files upload writes"; exit 1; }; \\
+\t old=""; for f in $$images; do \\
+\t     test -e "$$f" || { echo "make flash: $$f is not built yet: build first"; exit 1; }; \\
+\t     old="$$old -o $$f"; \\
+\t done; \\
+\t $(MAKE) --no-print-directory -C $(CORE) upload $(PASS) $$old
+
+sdk:
+\t@test -d "$(CORE)" || { echo "no nornRTOS SDK at $(NORN_RTOS): run 'nornForge: Update nornRTOS SDK' in the IDE"; exit 1; }
 
 clean:
 \trm -rf build
@@ -335,11 +354,13 @@ ${rows.join('\n')}
 
 ## Building
 
-In the IDE: Terminal > Run Task... and one of the \`${o.name}\` tasks. From a terminal:
+In the IDE, the toolbar at the top: Build, Upload (the image that is built), Build and
+Upload, the serial monitor, and the board's serial port. The status bar shows the project
+and the port too. From a terminal:
 
     make                ${''}the image, in build/
-${board.sim ? `    make sim            run it in ${board.sim}\n` : ''}    make upload         flash the board (PORT=/dev/ttyUSB0)
-    make monitor        the board's console
+${board.sim ? `    make sim            run it in ${board.sim}\n` : ''}    make upload         build what changed and write the image to the board (PORT=...)
+    make flash          write the image that is built, without building
 
 The SDK is the nornRTOS tree at \`${sdkPath}\`
 (\`NORN_RTOS\` in the Makefile). nornForge keeps it at the newest public release; the
@@ -354,6 +375,19 @@ the SDK's own Makefiles say (modules/nornCore/port/*/arch.mk).
 `;
 }
 
+/** The compiler's messages as problems in the editor: the SDK's builds name files by their
+    absolute paths, "file:line:column: error: text". */
+export const GCC_PROBLEM_MATCHER = {
+    label: 'nornRTOS build (gcc)',
+    owner: 'nornforge',
+    source: 'gcc',
+    fileLocation: 'absolute' as const,
+    pattern: {
+        regexp: '^(.+?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(warning|error|note):\\s+(.*)$',
+        file: 1, line: 2, column: 3, severity: 4, message: 5
+    }
+};
+
 /** The project's entries for .theia/tasks.json, with paths relative to the workspace root. */
 export function tasksJson(o: ProjectOptions, folder: string): object[] {
     const board = boardInfo(o.board);
@@ -363,13 +397,13 @@ export function tasksJson(o: ProjectOptions, folder: string): object[] {
         command: `make ${target}`.trim(),
         options: { cwd: '${workspaceFolder}/' + folder },
         group: isDefault ? { kind: 'build', isDefault: true } : 'build',
-        problemMatcher: ['$gcc']
+        problemMatcher: [GCC_PROBLEM_MATCHER]
     });
     const tasks = [task('build', '', true)];
     if (board.sim) {
         tasks.push(task(`run in ${board.sim}`, 'sim'));
     }
-    tasks.push(task('upload', 'upload'), task('monitor', 'monitor'), task('clean', 'clean'));
+    tasks.push(task('upload', 'upload'), task('flash without building', 'flash'), task('clean', 'clean'));
     return tasks;
 }
 

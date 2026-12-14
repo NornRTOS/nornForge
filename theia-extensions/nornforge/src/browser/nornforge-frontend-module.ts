@@ -9,18 +9,35 @@
  ********************************************************************************/
 
 import { CommandContribution, MenuContribution } from '@theia/core';
-import { WebSocketConnectionProvider } from '@theia/core/lib/browser';
+import { FrontendApplicationContribution, WebSocketConnectionProvider } from '@theia/core/lib/browser';
 import { ContainerModule } from '@theia/core/shared/inversify';
+import { ToolbarDefaultsFactory } from '@theia/toolbar/lib/browser/toolbar-defaults';
+import { ToolbarContribution } from '@theia/toolbar/lib/browser/toolbar-interfaces';
+import { NornForgeRunner } from './nornforge-runner';
+import { NornForgeRunContribution, NornForgeToolbarStatus, nornForgeToolbarDefaults } from './nornforge-toolbar';
 import { NORNFORGE_SERVICE_PATH, NornForgeService } from '../common/protocol';
 import { NornForgeContribution } from './nornforge-contribution';
 
 import '../../src/browser/style/nornforge.css';
 
-export default new ContainerModule(bind => {
+export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(NornForgeService).toDynamicValue(ctx =>
         ctx.container.get(WebSocketConnectionProvider).createProxy<NornForgeService>(NORNFORGE_SERVICE_PATH)
     ).inSingletonScope();
     bind(NornForgeContribution).toSelf().inSingletonScope();
     bind(CommandContribution).toService(NornForgeContribution);
     bind(MenuContribution).toService(NornForgeContribution);
+
+    bind(NornForgeRunner).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NornForgeRunner);
+    bind(NornForgeRunContribution).toSelf().inSingletonScope();
+    bind(CommandContribution).toService(NornForgeRunContribution);
+    bind(FrontendApplicationContribution).toService(NornForgeRunContribution);
+    bind(NornForgeToolbarStatus).toSelf().inSingletonScope();
+    bind(ToolbarContribution).toService(NornForgeToolbarStatus);
+    if (isBound(ToolbarDefaultsFactory)) {
+        rebind(ToolbarDefaultsFactory).toConstantValue(nornForgeToolbarDefaults);
+    } else {
+        bind(ToolbarDefaultsFactory).toConstantValue(nornForgeToolbarDefaults);
+    }
 });

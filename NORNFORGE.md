@@ -25,6 +25,18 @@ Blueprint's, and its own README.md describes how to build and package it.
   `app.mk`, a `Makefile` that builds against the SDK, a README, and build, simulate,
   upload and monitor tasks in `.theia/tasks.json`.
 
+- **Buttons for the project**, in the middle of the main toolbar and in the status bar:
+  - Build (`make`), Upload (`make flash`: the image that is built, without building),
+    Build and Upload, and the Serial Monitor;
+  - the project they act on (the one of the file in the editor, else the one chosen);
+  - the serial port, chosen from the ports there are (by their /dev/serial/by-id names),
+    or the SDK's default for the board.
+  The serial monitor is nornForge's own (`~/.nornforge/serial-monitor.js`, Node and
+  `stty`, Linux and macOS): keys go to the board, it opens the port again when the board
+  restarts, and Ctrl+] ends it. Before an upload every monitor lets go of its port and
+  takes it again afterwards, in the same terminal. A toolbar that existed before gets the
+  buttons once; one the user then changes keeps the change.
+
 | Environment variable | Meaning | Default |
 |---|---|---|
 | `NORNFORGE_SDK_DIR` | where the SDK is kept | `~/.nornforge/sdk/nornRTOS` |

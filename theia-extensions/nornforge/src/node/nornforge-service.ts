@@ -26,11 +26,13 @@ import { BackendApplicationContribution } from '@theia/core/lib/node';
 import { injectable } from '@theia/core/shared/inversify';
 import { execFile } from 'child_process';
 import * as fs from 'fs-extra';
+import { Dirent, promises as fsp } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { generateProject, tasksJson } from '../common/generator';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
-import { CreatedProject, NornForgeService } from '../common/protocol';
+import { CreatedProject, MonitorLaunch, NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
+import { SERIAL_MONITOR_SCRIPT } from './serial-monitor-script';
 
 export const SDK_URL_DEFAULT = 'https://github.com/NornRTOS/nornRTOS.git';
 
@@ -140,6 +142,121 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
             folder: FileUri.create(folder).toString(),
             mainFile: FileUri.create(path.join(folder, `${options.name}.c`)).toString()
         };
+    }
+
+    async findProjects(roots: string[]): Promise<ProjectInfo[]> {
+        const found: ProjectInfo[] = [];
+        const skip = new Set(['node_modules', 'build', '.git', '.theia']);
+        const walk = async (dir: string, depth: number): Promise<void> => {
+            let entries: Dirent[];
+            try {
+                entries = await fsp.readdir(dir, { withFileTypes: true });
+            } catch {
+                return;
+            }
+            const names = new Set(entries.map(e => e.name));
+            if (names.has('app.mk') && names.has('Makefile')) {
+                const makefile = await fs.readFile(path.join(dir, 'Makefile'), 'utf8').catch(() => '');
+                if (makefile.includes('NORN_RTOS')) {
+                    const appMk = await fs.readFile(path.join(dir, 'app.mk'), 'utf8').catch(() => '');
+                    found.push({
+                        folder: FileUri.create(dir).toString(),
+                        name: /^APP\s*:?=\s*(\S+)/m.exec(makefile)?.[1] ?? path.basename(dir),
+                        board: /^BOARD\s*\??=\s*(\S+)/m.exec(appMk)?.[1] ?? '',
+                        hasFlash: /^flash:/m.test(makefile)
+                    });
+                    return;                         // a project's subfolders are its own
+                }
+            }
+            if (depth > 0) {
+                for (const e of entries) {
+                    if (e.isDirectory() && !skip.has(e.name) && !e.name.startsWith('.')) {
+                        await walk(path.join(dir, e.name), depth - 1);
+                    }
+                }
+            }
+        };
+        for (const root of roots) {
+            await walk(FileUri.fsPath(new URI(root)), 3);
+        }
+        return found;
+    }
+
+    /** Linux: /dev/serial/by-id names the devices and stays the same across restarts;
+        ttyUSB and ttyACM nodes without one are added. macOS: the call-out devices. */
+    async listSerialPorts(): Promise<SerialPortInfo[]> {
+        const ports: SerialPortInfo[] = [];
+        const seen = new Set<string>();
+        const byId = '/dev/serial/by-id';
+        for (const name of await fs.readdir(byId).catch(() => [] as string[])) {
+            const link = path.join(byId, name);
+            const device = await fs.realpath(link).catch(() => '');
+            seen.add(device);
+            const label = name.replace(/^usb-/, '').replace(/-if\d+(-port\d+)?$/, '').replace(/_[0-9A-Fa-f]{4,}$/, '').replace(/_/g, ' ');
+            ports.push({ path: link, label, device });
+        }
+        for (const name of await fs.readdir('/dev').catch(() => [] as string[])) {
+            const device = path.join('/dev', name);
+            const linux = /^tty(USB|ACM)\d+$/.test(name);
+            const mac = process.platform === 'darwin' && /^cu\./.test(name) && !/Bluetooth|debug-console/i.test(name);
+            if ((linux || mac) && !seen.has(device)) {
+                ports.push({ path: device, label: name, device });
+            }
+        }
+        return ports;
+    }
+
+    async monitorLaunch(port: string, baud: number): Promise<MonitorLaunch> {
+        const script = path.join(os.homedir(), '.nornforge', 'serial-monitor.js');
+        await fs.outputFile(script, SERIAL_MONITOR_SCRIPT);        // the IDE's own version, every time
+        // The backend's own Node: in the Electron application that is Electron, which runs
+        // as Node with ELECTRON_RUN_AS_NODE.
+        return { shellPath: process.execPath, shellArgs: [script, port, String(baud)], env: { ELECTRON_RUN_AS_NODE: '1' } };
+    }
+
+    protected readonly monitors = path.join(os.homedir(), '.nornforge', 'monitors');
+
+    async pauseMonitors(): Promise<number> {
+        const n = await this.signalMonitors('SIGUSR1');
+        if (n > 0) {
+            await new Promise(resolve => setTimeout(resolve, 400));    // the ports closed
+        }
+        return n;
+    }
+
+    async resumeMonitors(): Promise<void> {
+        await this.signalMonitors('SIGUSR2');
+    }
+
+    /** The monitors of ~/.nornforge/monitors that still run; an entry whose process is gone,
+        or is no longer the monitor (a reused process id), is removed, not signalled. */
+    protected async signalMonitors(signal: NodeJS.Signals): Promise<number> {
+        let n = 0;
+        for (const name of await fs.readdir(this.monitors).catch(() => [] as string[])) {
+            const pid = parseInt(name, 10);
+            if (!(pid > 0)) {
+                continue;
+            }
+            if (!(await this.isMonitor(pid))) {
+                await fs.remove(path.join(this.monitors, name)).catch(() => undefined);
+                continue;
+            }
+            try {
+                process.kill(pid, signal);
+                n++;
+            } catch {
+                /* ended in between */
+            }
+        }
+        return n;
+    }
+
+    protected isMonitor(pid: number): Promise<boolean> {
+        return new Promise(resolve => {
+            fs.readFile(`/proc/${pid}/cmdline`, 'utf8')
+                .then(cmd => resolve(cmd.includes('serial-monitor.js')))
+                .catch(() => execFile('ps', ['-p', String(pid), '-o', 'args='], (error, stdout) => resolve(!error && stdout.includes('serial-monitor.js'))));
+        });
     }
 
     /** The project's build tasks into the workspace's .theia/tasks.json, the others kept. */
