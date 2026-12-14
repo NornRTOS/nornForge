@@ -16,6 +16,7 @@
 import { Command, Emitter, MessageService } from '@theia/core';
 import { FrontendApplicationContribution, QuickPickItem, QuickPickService, StatusBar, StatusBarAlignment, StorageService } from '@theia/core/lib/browser';
 import { FrontendApplicationStateService } from '@theia/core/lib/browser/frontend-application-state';
+import { WindowService } from '@theia/core/lib/browser/window/window-service';
 import URI from '@theia/core/lib/common/uri';
 import { inject, injectable } from '@theia/core/shared/inversify';
 import { EditorManager } from '@theia/editor/lib/browser';
@@ -60,6 +61,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     @inject(TerminalService) protected readonly terminalService: TerminalService;
     @inject(StatusBar) protected readonly statusBar: StatusBar;
     @inject(StorageService) protected readonly storage: StorageService;
+    @inject(WindowService) protected readonly windowService: WindowService;
     @inject(NornForgeTools) protected readonly tools: NornForgeTools;
     @inject(FrontendApplicationStateService) protected readonly appState: FrontendApplicationStateService;
 
@@ -116,10 +118,12 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     /** Every project pinned to its release and that release here; a project of before the
         releases is pinned to the one it used, and the user is told. */
     protected async prepareProjects(): Promise<void> {
+        let moved = false;
         for (const p of this.projects) {
             const progress = await this.messages.showProgress({ text: `nornRTOS for ${p.name}...` });
             try {
                 const r = await this.service.prepareProject(p.folder);
+                moved = moved || r.moved;
                 if (r.problem) {
                     this.messages.warn(`${p.name}: ${r.problem}`);
                 } else if (r.pinned) {
@@ -130,6 +134,13 @@ export class NornForgeRunner implements FrontendApplicationContribution {
             } finally {
                 progress.cancel();
             }
+        }
+        if (moved) {
+            // Theia read the project's settings and tasks before .theia became .norn: once
+            // more, from .norn. Only the first time an older project is opened.
+            this.messages.info('The project\'s settings and tasks moved from .theia to .norn; the window reloads.');
+            setTimeout(() => this.windowService.reload(), 1500);
+            return;
         }
         if (this.projects.length > 0) {
             await this.refreshProjects();

@@ -15,7 +15,7 @@
  * The SDK is a git clone of the public nornRTOS tree with its submodules (the kernel
  * and the modules), outside the IDE's installation so that it can be updated without
  * one:
- *     NORNFORGE_SDK_DIR   where it is       (default ~/.nornforge/sdk/nornRTOS)
+ *     NORNFORGE_SDK_DIR   a tree of one's own instead of the releases
  *     NORNFORGE_SDK_URL   where it is from  (default the public repository)
  *     NORNFORGE_SDK_AUTO_UPDATE=0   do not fetch at start-up
  ********************************************************************************/
@@ -32,6 +32,7 @@ import * as path from 'path';
 import { generateProject } from '../common/generator';
 import { writeCompileDatabase } from './compile-database';
 import { makefileMap, sdkModules } from './sdk-modules';
+import { NORN_CONFIG_FOLDER } from '../common/norn-configurations';
 import { installTool, toolState } from './tool-installer';
 import { LEGACY_SDK_DIR, compareVersions, ensureVersion, git, installedVersions, isVersion, projectSdk, remoteVersions, versionDir, writePin } from './sdk-versions';
 import { TOOLS, ToolState, toolsFor } from '../common/tools';
@@ -134,8 +135,15 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return info;
     }
 
-    async prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; problem?: string }> {
+    async prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; moved: boolean; problem?: string }> {
         const dir = FileUri.fsPath(new URI(folder));
+        // The project's settings and tasks from .theia to .norn (made before the folder
+        // had nornForge's name); a project with both keeps both as they are.
+        let moved = false;
+        if (await fs.pathExists(path.join(dir, '.theia')) && !(await fs.pathExists(path.join(dir, NORN_CONFIG_FOLDER)))) {
+            await fs.move(path.join(dir, '.theia'), path.join(dir, NORN_CONFIG_FOLDER));
+            moved = true;
+        }
         let { version, sdk, legacy } = await projectSdk(dir);
         let pinned = false;
         try {
@@ -144,14 +152,14 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
                 // that SDK is at, so that a newer one does not change the project.
                 version = (await git(LEGACY_SDK_DIR, ['describe', '--tags', '--abbrev=0']).catch(() => '')).trim();
                 if (!isVersion(version)) {
-                    return { version: '', pinned: false, fetched: false, problem: `the release of ${LEGACY_SDK_DIR} is not known` };
+                    return { version: '', pinned: false, fetched: false, moved, problem: `the release of ${LEGACY_SDK_DIR} is not known` };
                 }
                 await writePin(dir, version);
                 pinned = true;
                 sdk = versionDir(version);
             }
             if (!version) {
-                return { version: '', pinned, fetched: false };     // a tree of its own
+                return { version: '', pinned, fetched: false, moved };     // a tree of its own
             }
             const had = await fs.pathExists(path.join(sdk, 'modules', 'nornCore', 'Makefile'));
             if (!had) {
@@ -160,9 +168,9 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
             if (pinned || !had) {
                 await this.updateCompileDatabase(folder).catch(() => undefined);
             }
-            return { version, pinned, fetched: !had };
+            return { version, pinned, fetched: !had, moved };
         } catch (e) {
-            return { version, pinned, fetched: false, problem: (e instanceof Error ? e.message : String(e)).split('\n').slice(-1)[0] };
+            return { version, pinned, fetched: false, moved, problem: (e instanceof Error ? e.message : String(e)).split('\n').slice(-1)[0] };
         }
     }
 
@@ -283,7 +291,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
 
     async findProjects(roots: string[]): Promise<ProjectInfo[]> {
         const found: ProjectInfo[] = [];
-        const skip = new Set(['node_modules', 'build', '.git', '.theia']);
+        const skip = new Set(['node_modules', 'build', '.git', '.norn', '.theia', '.vscode']);
         const walk = async (dir: string, depth: number): Promise<void> => {
             let entries: Dirent[];
             try {

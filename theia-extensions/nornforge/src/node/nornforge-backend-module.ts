@@ -11,10 +11,14 @@
 import { ConnectionHandler, JsonRpcConnectionHandler } from '@theia/core';
 import { BackendApplicationContribution } from '@theia/core/lib/node';
 import { ContainerModule } from '@theia/core/shared/inversify';
+import { PreferenceConfigurations } from '@theia/core/lib/common/preferences/preference-configurations';
+import { NornPreferenceConfigurations } from '../common/norn-configurations';
 import { NORNFORGE_SERVICE_PATH, NornForgeService } from '../common/protocol';
 import { NornForgeServiceImpl } from './nornforge-service';
 
-export default new ContainerModule(bind => {
+export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
+    rebind(PreferenceConfigurations).to(NornPreferenceConfigurations).inSingletonScope();
+
     bind(NornForgeServiceImpl).toSelf().inSingletonScope();
     bind(NornForgeService).toService(NornForgeServiceImpl);
     bind(BackendApplicationContribution).toService(NornForgeServiceImpl);

@@ -11,6 +11,8 @@
 import { CommandContribution, MenuContribution } from '@theia/core';
 import { FrontendApplicationContribution, WebSocketConnectionProvider, WidgetFactory } from '@theia/core/lib/browser';
 import { ContainerModule } from '@theia/core/shared/inversify';
+import { PreferenceConfigurations } from '@theia/core/lib/common/preferences/preference-configurations';
+import { NornPreferenceConfigurations } from '../common/norn-configurations';
 import { ToolbarDefaultsFactory } from '@theia/toolbar/lib/browser/toolbar-defaults';
 import { ToolbarContribution } from '@theia/toolbar/lib/browser/toolbar-interfaces';
 import { NornForgeFonts } from './nornforge-fonts';
@@ -26,6 +28,8 @@ import { NornForgeContribution } from './nornforge-contribution';
 import '../../src/browser/style/nornforge.css';
 
 export default new ContainerModule((bind, _unbind, isBound, rebind) => {
+    rebind(PreferenceConfigurations).to(NornPreferenceConfigurations).inSingletonScope();
+
     bind(NornForgeService).toDynamicValue(ctx =>
         ctx.container.get(WebSocketConnectionProvider).createProxy<NornForgeService>(NORNFORGE_SERVICE_PATH)
     ).inSingletonScope();

@@ -83,7 +83,7 @@ export interface NornForgeService {
      * which used the one shared SDK, is pinned to the release that SDK has) and that
      * release fetched. Says what it did.
      */
-    prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; problem?: string }>;
+    prepareProject(folder: string): Promise<{ version: string; pinned: boolean; fetched: boolean; moved: boolean; problem?: string }>;
     /** The project to another release: fetched, the Makefile's pin, the editor's index. */
     setProjectVersion(folder: string, version: string): Promise<void>;
     setUserState(key: string, value: unknown): Promise<void>;

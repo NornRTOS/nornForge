@@ -36,7 +36,7 @@ Blueprint's, and its own README.md describes how to build and package it.
         app.mk                  the board and the modules (PlatformIO's platformio.ini)
         Makefile                builds against the SDK; src/ is the application, app.mk is
                                 read first (MAKEFILES), so the SDK needs no change for it
-        .theia/                 tasks.json (make's targets), settings.json (clangd)
+        .norn/                  tasks.json (make's targets), settings.json (clangd)
         build/                  the build, and compile_commands.json for the editor
 
 - **Modules**, the guide's second page: nornSHELL, nornStore, nornSerialize, nornNET,
@@ -96,6 +96,14 @@ Authors), Cinzel (Natanael Gama) and JetBrains Mono (The JetBrains Mono Project
 Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
+
+## A project's settings: .norn
+
+A project's own settings, tasks and launch configurations are in `.norn/` (settings.json,
+tasks.json, launch.json): nornForge puts `.norn` first in the list of folders Theia reads
+them from, and new ones are written there. `.theia` and `.vscode` are still read. A
+project with `.theia` and no `.norn` has it renamed the first time it is opened, and the
+window reloads once so that Theia reads it from its new place.
 
 ## The face of it
 

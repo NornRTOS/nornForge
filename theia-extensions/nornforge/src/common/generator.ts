@@ -188,7 +188,7 @@ export function mainSource(o: ProjectOptions): string {
  * semaphore), and that is how lower priorities get to run.
  *
  *     the toolbar              build, upload, build and upload, serial monitor, the port
- *     Terminal > Run Task...   the same as make targets, and the emulator (.theia/tasks.json)
+ *     Terminal > Run Task...   the same as make targets, and the emulator (.norn/tasks.json)
  *     include/rtos_config.h    the kernel's configuration for this application
  *     src/                     the application's C files: every .c here is built
  *     README.md                the same from a terminal, and where the SDK is
@@ -394,7 +394,7 @@ ${modules}
     app.mk                  the board, and the modules beyond the kernel
     Makefile                builds the application and the kernel from the SDK's sources
     build/                  what the build makes, and compile_commands.json for the editor
-    .theia/                 the IDE's tasks and settings for this project
+    .norn/                  the IDE's tasks and settings for this project
 
 ## Building
 
@@ -442,7 +442,7 @@ export const GCC_PROBLEM_MATCHER = {
     }
 };
 
-/** The project's .theia/tasks.json: make's targets as tasks, for Terminal > Run Task. */
+/** The project's .norn/tasks.json: make's targets as tasks, for Terminal > Run Task. */
 export function tasksJson(o: ProjectOptions): object {
     const board = boardInfo(o.board);
     const task = (label: string, target: string, isDefault = false) => ({
@@ -461,7 +461,7 @@ export function tasksJson(o: ProjectOptions): object {
     return { version: '2.0.0', tasks };
 }
 
-/** The project's .theia/settings.json: clangd reads the build's compile_commands.json,
+/** The project's .norn/settings.json: clangd reads the build's compile_commands.json,
     also for the SDK's sources that are not below the project. */
 export function settingsJson(): object {
     return {
@@ -482,8 +482,8 @@ export function generateProject(o: ProjectOptions, sdk: SdkPin, mk: ModuleMakefi
         { path: 'app.mk', content: appMk(o, mk) },
         { path: 'Makefile', content: makefile(o, sdk) },
         { path: 'README.md', content: readme(o, sdk) },
-        { path: '.theia/tasks.json', content: JSON.stringify(tasksJson(o), undefined, 2) + '\n' },
-        { path: '.theia/settings.json', content: JSON.stringify(settingsJson(), undefined, 2) + '\n' },
+        { path: '.norn/tasks.json', content: JSON.stringify(tasksJson(o), undefined, 2) + '\n' },
+        { path: '.norn/settings.json', content: JSON.stringify(settingsJson(), undefined, 2) + '\n' },
         { path: '.gitignore', content: has(o, 'nornWIFI') ? 'build/\n# the network\'s password\ninclude/nw_secrets.h\n' : 'build/\n' }
     ];
 }
