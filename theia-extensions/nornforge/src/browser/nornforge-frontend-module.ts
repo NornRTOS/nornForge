@@ -14,6 +14,7 @@ import { ContainerModule } from '@theia/core/shared/inversify';
 import { ToolbarDefaultsFactory } from '@theia/toolbar/lib/browser/toolbar-defaults';
 import { ToolbarContribution } from '@theia/toolbar/lib/browser/toolbar-interfaces';
 import { NornForgeFonts } from './nornforge-fonts';
+import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
 import { NornForgeRunContribution, NornForgeToolbarStatus, nornForgeToolbarDefaults } from './nornforge-toolbar';
 import { NORNFORGE_SERVICE_PATH, NornForgeService } from '../common/protocol';
@@ -29,6 +30,8 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(CommandContribution).toService(NornForgeContribution);
     bind(MenuContribution).toService(NornForgeContribution);
 
+    bind(NornForgeTools).toSelf().inSingletonScope();
+    bind(CommandContribution).toService(NornForgeTools);
     bind(NornForgeFonts).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeFonts);
 

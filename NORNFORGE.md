@@ -102,8 +102,14 @@ System packages for the native modules (Debian/Ubuntu):
     yarn download:plugins       once: Blueprint's VS Code extensions, clangd's among them
     yarn browser start          http://localhost:3000
 
-The compilers and emulators are not part of nornForge yet: the generated projects find
-them as the SDK's Makefiles say (modules/nornCore/port/*/arch.mk).
+The compilers come from their makers when a project's board needs them: nornForge
+offers to install what is missing when a project is opened ("nornForge: Install
+Tools..." does it on demand). The downloads (Xtensa GCC and QEMU from Espressif, the Arm
+GNU Toolchain from Arm, esptool and pyserial with pip) are checked against their
+published sha256 and go to `~/.nornforge/tools`; `~/.nornforge/tools.mk` names them for
+the projects' Makefiles. The distribution's packages (gcc-avr, avr-libc, avrdude,
+simavr, dfu-util) are installed with `sudo apt install` in a terminal. Linux x86_64 for
+now; the versions are those the SDK is tested with (src/common/tools.ts).
 
 ## Trying the generator without the IDE
 

@@ -27,6 +27,7 @@ import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service
 import { GCC_PROBLEM_MATCHER } from '../common/generator';
 import { boardInfo } from '../common/model';
 import { NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
+import { NornForgeTools } from './nornforge-tools';
 
 export namespace NornForgeRunCommands {
     export const BUILD: Command = { id: 'nornforge.build', category: 'nornForge', label: 'Build', iconClass: 'codicon codicon-check' };
@@ -58,6 +59,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     @inject(TerminalService) protected readonly terminalService: TerminalService;
     @inject(StatusBar) protected readonly statusBar: StatusBar;
     @inject(StorageService) protected readonly storage: StorageService;
+    @inject(NornForgeTools) protected readonly tools: NornForgeTools;
     @inject(FrontendApplicationStateService) protected readonly appState: FrontendApplicationStateService;
 
     protected readonly onDidChangeEmitter = new Emitter<void>();
@@ -96,6 +98,10 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         await this.workspaceService.roots;
         await this.refreshProjects();
         await this.openPending();
+        // The tools each project's board needs, offered once per board and window.
+        for (const board of new Set(this.projects.map(p => p.board).filter(Boolean))) {
+            this.tools.ensure(board).catch(e => console.error('nornForge: the tools were not checked', e));
+        }
         // The editor's index from the SDK as it is now (it may have been updated since).
         for (const p of this.projects) {
             this.service.updateCompileDatabase(p.folder).catch(() => undefined);

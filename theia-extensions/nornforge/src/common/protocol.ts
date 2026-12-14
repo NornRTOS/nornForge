@@ -13,6 +13,7 @@
  ********************************************************************************/
 
 import { ProjectOptions, SdkInfo } from './model';
+import { ToolState } from './tools';
 
 export const NornForgeService = Symbol('NornForgeService');
 export const NORNFORGE_SERVICE_PATH = '/services/nornforge';
@@ -71,6 +72,10 @@ export interface NornForgeService {
     /** nornForge's own settings of the user, the same in every workspace and window
         (~/.nornforge/nornforge-state.json): the port, the projects' location. */
     getUserState<T>(key: string, fallback: T): Promise<T>;
+    /** The tools a board needs (common/tools.ts) and whether they are there. */
+    toolsForBoard(board: string): Promise<ToolState[]>;
+    /** Downloads and installs one tool (download, venv) under ~/.nornforge/tools. */
+    installTool(id: string): Promise<void>;
     setUserState(key: string, value: unknown): Promise<void>;
     /** The nornRTOS projects in these folders (URIs) and up to three levels below them. */
     findProjects(roots: string[]): Promise<ProjectInfo[]>;

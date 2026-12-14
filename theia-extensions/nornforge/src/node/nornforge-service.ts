@@ -32,6 +32,9 @@ import * as path from 'path';
 import { generateProject } from '../common/generator';
 import { writeCompileDatabase } from './compile-database';
 import { makefileMap, sdkModules } from './sdk-modules';
+import { installTool, toolState } from './tool-installer';
+import { TOOLS, ToolState, toolsFor } from '../common/tools';
+import { boardInfo } from '../common/model';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
 import { CreatedProject, MonitorLaunch, NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
 import { SERIAL_MONITOR_SCRIPT } from './serial-monitor-script';
@@ -194,6 +197,28 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
             await fs.outputFile(this.stateFile, JSON.stringify(state, undefined, 2) + '\n');
         }).catch(e => console.error('nornForge: the state was not saved', e));
         return this.stateWrite;
+    }
+
+    async toolsForBoard(board: string): Promise<ToolState[]> {
+        const sdk = await this.getSdkInfo();
+        const arch = sdk.boards.find(b => b.id === board)?.arch ?? boardInfo(board).arch;
+        return Promise.all(toolsFor(board, arch).map(toolState));
+    }
+
+    protected installing = new Map<string, Promise<void>>();
+
+    installTool(id: string): Promise<void> {
+        const spec = TOOLS.find(t => t.id === id);
+        if (!spec || spec.kind === 'system') {
+            return Promise.reject(new Error(`${id} is not a tool nornForge installs`));
+        }
+        // One install of a tool at a time, also from two windows.
+        let job = this.installing.get(id);
+        if (!job) {
+            job = installTool(spec).finally(() => this.installing.delete(id));
+            this.installing.set(id, job);
+        }
+        return job;
     }
 
     async findClangd(): Promise<string> {

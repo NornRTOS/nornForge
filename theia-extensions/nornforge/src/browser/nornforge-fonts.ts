@@ -24,7 +24,8 @@ import '../../src/browser/style/fonts.css';
 export class NornForgeFonts implements FrontendApplicationContribution {
 
     onStart(): void {
-        Promise.all(['400 13px Inter', 'italic 400 13px Inter', '700 13px Cinzel', '400 13px "JetBrains Mono"', 'italic 400 13px "JetBrains Mono"'].map(f => document.fonts.load(f)))
+        const faces = ['400 13px Inter', 'italic 400 13px Inter', '700 13px Cinzel', '400 13px "JetBrains Mono"', 'italic 400 13px "JetBrains Mono"'];
+        Promise.all(faces.map(f => document.fonts.load(f)))
             .then(() => monaco.editor.remeasureFonts())
             .catch(e => console.error('nornForge: the fonts did not load', e));
     }

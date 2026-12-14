@@ -322,6 +322,10 @@ NORN_RTOS  ?= ${sdkPath}
 PROJECT_DIR = $(CURDIR)
 include app.mk
 
+# The compilers and tools nornForge installed (~/.nornforge/tools), when it has; without
+# the file the SDK finds them where its own makefiles say.
+-include $(HOME)/.nornforge/tools.mk
+
 CORE = $(NORN_RTOS)/modules/nornCore
 PASS = APP=$(APP) APPDIR=$(CURDIR)/src PROJECT_DIR=$(CURDIR) BOARD=$(BOARD) NORN_RTOS=$(NORN_RTOS) \\
        BUILD=$(CURDIR)/build \\
