@@ -26,7 +26,7 @@
     "target": "electron",
     "frontend": {
       "config": {
-        "applicationName": "CDT Cloud Blueprint",
+        "applicationName": "nornForge",
         "defaultIconTheme": "theia-file-icons",
         "preferences": {
           "toolbar.showToolbar": true,
@@ -49,7 +49,7 @@
         "frontendConnectionTimeout": -1,
         "startupTimeout": -1,
         "resolveSystemPlugins": false,
-        "configurationFolder": ".cdt-cloud-blueprint"
+        "configurationFolder": ".nornforge"
       }
     },
     "generator": {
@@ -131,6 +131,7 @@
     "fs-extra": "^9.0.1",
     "cdt-cloud-blueprint-updater-ext": "1.66.200",
     "cdt-cloud-blueprint-product-ext": "1.66.200",
+    "nornforge-ext": "1.66.200",
     "cdt-cloud-blueprint-launcher-ext": "1.66.200",
     "@eclipse-cdt-cloud/blueprint-examples": "1.66.200",
     "@eclipse-cdt-cloud/trace-server-manager": "1.66.200"

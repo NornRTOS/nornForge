@@ -1,0 +1,385 @@
+/* eslint-disable @typescript-eslint/tslint/config */
+/********************************************************************************
+ * Copyright (C) 2026 Tenforward AB.
+ *
+ * Licensed under the Apache License, Version 2.0; see the LICENSE file of this
+ * extension (theia-extensions/nornforge) or http://www.apache.org/licenses/LICENSE-2.0.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ ********************************************************************************/
+
+/********************************************************************************
+ * nornForge: a new project's files from the guide's answers. Pure functions from
+ * ProjectOptions to text, so the same code runs in the IDE's backend and from the
+ * command line (scripts/generate.ts), where the result is built against the SDK.
+ ********************************************************************************/
+
+import { FLAGS, FlagInfo, ProjectOptions, TaskSpec, boardInfo, flagValue, numTasks, usesTimerTask } from './model';
+
+export interface GeneratedFile {
+    /** Relative to the project folder. */
+    path: string;
+    content: string;
+}
+
+const fn = (t: TaskSpec) => `task${t.name}`;
+const sem = (t: TaskSpec) => `_wake${t.name}`;
+
+/** rtos_config.h: the number of tasks, and every answer that is not the kernel's default. */
+export function rtosConfig(o: ProjectOptions): string {
+    const board = boardInfo(o.board);
+    const lines: string[] = [];
+    const line = (name: string, value: string | number, comment: string) =>
+        lines.push(`/* ${comment} */\n#define ${name.padEnd(26)} ${value}\n`);
+
+    lines.push(`#ifndef RTOS_CONFIG_INCLUDED
+#define RTOS_CONFIG_INCLUDED
+/**
+ * @file rtos_config.h
+ * The kernel's configuration for ${o.name}, written by nornForge's new project guide.
+ *
+ * The kernel is compiled from source together with the application, with exactly these
+ * settings: what is switched off here is not in the image at all. Only
+ * RTOS_CFG_NUM_TASKS is required. A setting that is not in this file has the kernel's
+ * default; the whole list, each with its cost, is
+ * modules/nornCore/config/rtos_config.template.h in the SDK.
+ */
+`);
+    const slots: string[] = o.tasks.map((t, i) => `priority ${i + 1}: ${fn(t)}`);
+    if (o.spareSlots > 0) {
+        slots.push(`${o.spareSlots} spare`);
+    }
+    if (usesTimerTask(o)) {
+        slots.push(`priority ${numTasks(o)}: the kernel's timer task`);
+    }
+    line('RTOS_CFG_NUM_TASKS', numTasks(o),
+        'The number of task slots, the idle task not counted. Every task has a priority of\n'
+        + '   its own, 1..RTOS_CFG_NUM_TASKS, and a higher number is a higher priority.\n'
+        + `   Here: ${slots.join('; ')}.`);
+    if (o.tickHz !== 1000) {
+        line('RTOS_CFG_TICK_HZ', `${o.tickHz}ul`,
+            'The tick: how often the kernel looks at its clock, in Hz. Every delay is a number\n   of ticks; RTOS_MS() and RTOS_S() convert.');
+    }
+    for (const f of FLAGS) {
+        if (f.arch && !f.arch.includes(board.arch)) {
+            continue;
+        }
+        const v = flagValue(o, f);
+        if (v !== f.kernelDefault) {
+            line(f.id, v, flagComment(f, v));
+        }
+    }
+    if (usesTimerTask(o)) {
+        line('RTOS_CFG_TIMER_TASK_PRIO', 'RTOS_CFG_NUM_TASKS',
+            'Software timer callbacks run in a kernel task of this priority (the top slot), so\n   they may use the whole API. 0 runs them in the tick interrupt instead.');
+    }
+    lines.push('#endif  /* RTOS_CONFIG_INCLUDED */\n');
+    return lines.join('\n');
+}
+
+function flagComment(f: FlagInfo, v: number): string {
+    if (f.kind === 'choice') {
+        const c = f.choices?.find(x => x.value === v);
+        return `${f.comment}.\n   Chosen: ${c ? c.label : v}. The kernel's default is ${f.kernelDefault}.`;
+    }
+    return `${v ? 'On' : 'Off'}: ${f.comment}. The kernel's default is ${f.kernelDefault}.`;
+}
+
+/** The body of one task function, every call explained. */
+function taskFunction(o: ProjectOptions, t: TaskSpec, prio: number): string {
+    const out: string[] = [];
+    const wakes = o.tasks.find(x => x.name === t.wakes);
+    const ticks = `RTOS_MS(${t.periodMs})`;
+    const what = t.kind === 'periodic' ? `every ${t.periodMs} ms, drift free`
+        : t.kind === 'delay' ? `with ${t.periodMs} ms of pause between its rounds`
+            : 'when another task wakes it';
+
+    out.push(`/*
+ * ${fn(t)}: priority ${prio}, runs ${what}.
+ *
+ * A task is an ordinary C function that never returns: it does its start up work once
+ * and then loops for good. Each task has a stack of its own, so its local variables are
+ * its own too. The argument is whatever RTOS_TASK() was given in main(); this task does
+ * not use it.
+ */
+static void ${fn(t)}(void *arg)
+{`);
+    if (t.action === 'print') {
+        out.push('    uint32_t rounds = 0;                /* on this task\'s own stack: no other task sees it */');
+    }
+    out.push('    (void)arg;                          /* says "unused on purpose" to the compiler */');
+    if (t.action === 'led') {
+        out.push(`
+    /* The LED's pin as an output. Done here, once, before the loop. */
+    gpio_output(&_led);`);
+    }
+    out.push(`
+    for(;;)
+    {`);
+    if (t.kind === 'periodic') {
+        out.push(`        /* Block until the next period boundary. The boundaries are ${t.periodMs} ms apart
+           whatever time the work below takes, so the task does not drift. While it is
+           blocked it uses no processor time: lower priorities and the idle task run.
+           The return value is true when the boundary had already passed (an overrun);
+           it is ignored here. ${ticks} is ${t.periodMs} ms as a number of ticks. */
+        (void)rtos_waitPeriodic(${ticks});`);
+    } else if (t.kind === 'delay') {
+        out.push(`        /* Block for ${t.periodMs} ms from now. Unlike rtos_waitPeriodic() the time the work
+           below takes is added to each round. While the task is blocked it uses no
+           processor time. ${ticks} is ${t.periodMs} ms as a number of ticks. */
+        rtos_delay(${ticks});`);
+    } else {
+        out.push(`        /* Block until a token is in the semaphore: another task puts one there with
+           rtos_semGive(&${sem(t)}). RTOS_FOREVER means no timeout; with a number of ticks
+           instead, false would come back when the time ran out. A semaphore counts, so
+           two gives before this task gets to run are two rounds, none lost. */
+        (void)rtos_semTake(&${sem(t)}, RTOS_FOREVER);`);
+    }
+    out.push('');
+    if (t.action === 'led') {
+        out.push(`        /* The work: the LED on when it was off, and off when it was on. */
+        gpio_toggle(&_led);`);
+    } else if (t.action === 'print') {
+        out.push(`        /* The work: a line on the console. uart_puts() writes a string and
+           uart_putU32() a number; there is no printf, to keep the image small. */
+        uart_puts("${t.name}: round ");
+        uart_putU32(++rounds);`);
+        if (o.idleHook) {
+            out.push(`        uart_puts(", idle loops ");
+        uart_putU32(_idleLoops);`);
+        }
+        out.push('        uart_puts("\\r\\n");');
+    } else {
+        out.push('        /* The work goes here. */');
+    }
+    if (wakes) {
+        out.push(`
+        /* Wake ${fn(wakes)}: one token into its semaphore. ${o.tasks.indexOf(wakes) > o.tasks.indexOf(t)
+        ? `It has the higher priority, so it
+           runs at once, inside this call, and this task goes on when it blocks again.`
+        : `It has the lower priority, so it
+           runs when this task blocks, at the top of the loop.`} */
+        rtos_semGive(&${sem(wakes)});`);
+    }
+    out.push(`    }
+}
+`);
+    return out.join('\n');
+}
+
+/** The application's one source file. */
+export function mainSource(o: ProjectOptions): string {
+    const board = boardInfo(o.board);
+    const usesLed = o.tasks.some(t => t.action === 'led');
+    const workers = o.tasks.filter(t => t.kind === 'worker');
+    const out: string[] = [];
+
+    out.push(`/**
+ * @file ${o.name}.c
+ * ${o.name}: a nornRTOS application for the ${board.label}, started by nornForge's new
+ * project guide. It creates ${o.tasks.length === 1 ? 'one task' : `${o.tasks.length} tasks`} and hands the processor to the kernel.
+ *
+ * How to read it: main() at the bottom runs first, creates the tasks and calls
+ * rtos_start(), which never returns. From then on the kernel always runs the task with
+ * the highest priority that is not blocked. A task blocks when it waits (for time, for a
+ * semaphore), and that is how lower priorities get to run.
+ *
+ *     Terminal > Run Task...   build, simulate, upload and monitor (.theia/tasks.json)
+ *     rtos_config.h            the kernel's configuration for this application
+ *     README.md                the same from a terminal, and where the SDK is
+ */
+
+#include "rtos.h"       /* the kernel: tasks, time, semaphores, mutexes, queues */
+#include "uart.h"       /* the console: uart_init, uart_puts, uart_putU32 */
+#include "board.h"      /* the board: its pins (BOARD_PIN_LED) and the gpio_ functions */
+`);
+    if (usesLed) {
+        out.push(`/* The board's LED as a pin the gpio_ functions take. */
+static const gpio_pin_t _led = BOARD_PIN_LED;
+`);
+    }
+    if (workers.length > 0) {
+        out.push(`/* One semaphore per worker task: the worker waits on it, and whoever has work for it
+   gives it a token. They are set up in main(), before any task runs. */`);
+        for (const w of workers) {
+            out.push(`static rtos_sem_t ${sem(w)};`);
+        }
+        out.push('');
+    }
+    if (o.idleHook) {
+        out.push(`/* Written by the idle hook and read by a task: volatile tells the compiler that the
+   value changes behind its back. */
+static volatile uint32_t _idleLoops;
+
+/*
+ * The idle hook: the kernel calls this function in every round of its idle task, which
+ * runs when no task of yours has anything to do. It must return quickly and may never
+ * block. Counting its rounds shows how much of the processor is left over.
+ */
+void rtos_idleHook(void)
+{
+    ++ _idleLoops;
+}
+`);
+    }
+    o.tasks.forEach((t, i) => out.push(taskFunction(o, t, i + 1)));
+
+    out.push(`/*
+ * main: runs once, after the reset. It sets the board and the kernel up, creates the
+ * tasks and starts the kernel.
+ */
+int main(void)
+{
+    /* The console at the board's default rate, and a first line, so that a restart is
+       seen in the monitor. Before rtos_start() nothing else runs: plain C. */
+    uart_init(UART_BAUD_DEFAULT);
+    uart_puts("\\r\\n${o.name} on nornRTOS\\r\\n");
+
+    /* The kernel's own tables, and the idle task. Must come before any other rtos_
+       call. Nothing is scheduled yet. */
+    rtos_init();
+`);
+    if (workers.length > 0) {
+        out.push('    /* The semaphores start empty (0 tokens): each worker blocks until its first give. */');
+        for (const w of workers) {
+            out.push(`    rtos_semInit(&${sem(w)}, 0);`);
+        }
+        out.push('');
+    }
+    out.push(`    /* The tasks: RTOS_TASK(priority, function, argument, stack size). The macro also
+       makes the task's stack, a static array of that size, so nothing is allocated at
+       run time. The priority is the task's slot and its identity: each one is used
+       once, 1..RTOS_CFG_NUM_TASKS (rtos_config.h), and a higher number wins the
+       processor. RTOS_STACK_DEFAULT is the size to start from; RTOS_STACK_LARGE is for
+       tasks that print a lot, nest deeply or use floats. */`);
+    const width = Math.max(...o.tasks.map(t => fn(t).length));
+    o.tasks.forEach((t, i) => out.push(`    RTOS_TASK(${i + 1}, ${(fn(t) + ',').padEnd(width + 1)} NULL, ${t.stack});`));
+    out.push(`
+    /* Start the kernel: the tick begins, and the highest priority task runs. This call
+       does not return; the return below is only there for the compiler. */
+    rtos_start();
+    return 0;
+}
+`);
+    return out.join('\n');
+}
+
+export function appMk(o: ProjectOptions): string {
+    return `# ${o.name}: what the nornRTOS build needs to know about the application.
+# The board; the Makefile next to this file passes it on, and BOARD=... on the command
+# line overrides it.
+BOARD ?= ${o.board}
+
+# The modules the application uses besides the kernel go here, as the SDK's examples
+# have them (examples/shell, examples/store, examples/wifi_http).
+`;
+}
+
+export function makefile(o: ProjectOptions, sdkPath: string): string {
+    return `# ${o.name}: builds the application together with the kernel, from the SDK's sources
+# and with this folder's rtos_config.h.
+#
+#   make            the image, in build/
+#   make sim        run it in the emulator, where the board has one
+#   make upload     flash the board             (PORT=/dev/ttyUSB0)
+#   make monitor    the board's console
+#   make clean
+#
+# NORN_RTOS is the nornRTOS tree. nornForge keeps the newest public one in
+# ~/.nornforge/sdk/nornRTOS; point it elsewhere to build against a tree of your own.
+
+APP       = ${o.name}
+NORN_RTOS ?= ${sdkPath}
+include app.mk
+
+PASS = APP=$(APP) APPDIR=$(CURDIR) BOARD=$(BOARD) NORN_RTOS=$(NORN_RTOS) BUILD=$(CURDIR)/build \\
+       $(if $(PORT),PORT=$(PORT)) $(if $(EXTRA_CFLAGS),EXTRA_CFLAGS="$(EXTRA_CFLAGS)") \\
+       $(if $(SIM_SECONDS),SIM_SECONDS=$(SIM_SECONDS)) $(if $(CPU_MHZ),CPU_MHZ=$(CPU_MHZ))
+
+.PHONY: all image sim upload monitor clean
+
+all: image
+
+image sim upload monitor:
+\t@test -d "$(NORN_RTOS)/modules/nornCore" || { echo "no nornRTOS SDK at $(NORN_RTOS): run 'nornForge: Update nornRTOS SDK' in the IDE"; exit 1; }
+\t$(MAKE) --no-print-directory -C $(NORN_RTOS)/modules/nornCore $@ $(PASS)
+
+clean:
+\trm -rf build
+`;
+}
+
+export function readme(o: ProjectOptions, sdkPath: string, sdkVersion: string): string {
+    const board = boardInfo(o.board);
+    const rows = o.tasks.map((t, i) => {
+        const when = t.kind === 'periodic' ? `every ${t.periodMs} ms` : t.kind === 'delay' ? `${t.periodMs} ms between rounds` : 'when woken';
+        const does = t.action === 'led' ? 'toggles the LED' : t.action === 'print' ? 'prints a line' : 'nothing yet';
+        return `| ${i + 1} | \`${fn(t)}\` | ${when} | ${does}${t.wakes ? `, wakes \`task${t.wakes}\`` : ''} |`;
+    });
+    return `# ${o.name}
+
+A nornRTOS application for the ${board.label} (${board.cpu}), started by nornForge's new
+project guide against nornRTOS ${sdkVersion || 'from the public sources'}.
+
+| Priority | Task | Runs | Does |
+|---|---|---|---|
+${rows.join('\n')}
+
+## Files
+
+- \`${o.name}.c\`: the application. Every call has a comment that says what it does.
+- \`rtos_config.h\`: the kernel's configuration. Only what differs from the kernel's
+  defaults is in it.
+- \`app.mk\`: the board, and the modules beyond the kernel.
+- \`Makefile\`: builds the application and the kernel from the SDK's sources.
+
+## Building
+
+In the IDE: Terminal > Run Task... and one of the \`${o.name}\` tasks. From a terminal:
+
+    make                ${''}the image, in build/
+${board.sim ? `    make sim            run it in ${board.sim}\n` : ''}    make upload         flash the board (PORT=/dev/ttyUSB0)
+    make monitor        the board's console
+
+The SDK is the nornRTOS tree at \`${sdkPath}\`
+(\`NORN_RTOS\` in the Makefile). nornForge keeps it at the newest public release; the
+command "nornForge: Update nornRTOS SDK" fetches it again. The compilers are found as
+the SDK's own Makefiles say (modules/nornCore/port/*/arch.mk).
+
+## Where to go next
+
+- The SDK's \`examples/\`: semaphore, basics, timing, shell, store, net, wifi.
+- The API reference and the kernel's design: https://github.com/NornRTOS/nornDocs
+- \`modules/nornCore/config/rtos_config.template.h\`: every setting and what it costs.
+`;
+}
+
+/** The project's entries for .theia/tasks.json, with paths relative to the workspace root. */
+export function tasksJson(o: ProjectOptions, folder: string): object[] {
+    const board = boardInfo(o.board);
+    const task = (label: string, target: string, isDefault = false) => ({
+        label: `${o.name}: ${label}`,
+        type: 'shell',
+        command: `make ${target}`.trim(),
+        options: { cwd: '${workspaceFolder}/' + folder },
+        group: isDefault ? { kind: 'build', isDefault: true } : 'build',
+        problemMatcher: ['$gcc']
+    });
+    const tasks = [task('build', '', true)];
+    if (board.sim) {
+        tasks.push(task(`run in ${board.sim}`, 'sim'));
+    }
+    tasks.push(task('upload', 'upload'), task('monitor', 'monitor'), task('clean', 'clean'));
+    return tasks;
+}
+
+export function generateProject(o: ProjectOptions, sdkPath: string, sdkVersion: string): GeneratedFile[] {
+    return [
+        { path: `${o.name}.c`, content: mainSource(o) },
+        { path: 'rtos_config.h', content: rtosConfig(o) },
+        { path: 'app.mk', content: appMk(o) },
+        { path: 'Makefile', content: makefile(o, sdkPath) },
+        { path: 'README.md', content: readme(o, sdkPath, sdkVersion) },
+        { path: '.gitignore', content: 'build/\n' }
+    ];
+}

@@ -1,0 +1,43 @@
+{
+  "name": "nornforge-ext",
+  "version": "1.66.200",
+  "description": "nornForge: the nornRTOS SDK from its public sources and a new-project guide",
+  "dependencies": {
+    "@theia/core": "1.66.2",
+    "@theia/editor": "1.66.2",
+    "@theia/filesystem": "1.66.2",
+    "@theia/navigator": "1.66.2",
+    "@theia/workspace": "1.66.2",
+    "fs-extra": "^8.1.0",
+    "inversify": "^6.0.1"
+  },
+  "devDependencies": {
+    "rimraf": "^2.7.1",
+    "ts-node": "^10.0.0",
+    "typescript": "^4.5.5"
+  },
+  "theiaExtensions": [
+    {
+      "frontendElectron": "lib/browser/nornforge-frontend-module",
+      "frontend": "lib/browser/nornforge-frontend-module",
+      "backend": "lib/node/nornforge-backend-module"
+    }
+  ],
+  "keywords": [
+    "theia-extension"
+  ],
+  "license": "Apache-2.0",
+  "files": [
+    "LICENSE",
+    "lib",
+    "src"
+  ],
+  "scripts": {
+    "prepare": "yarn clean && yarn build",
+    "clean": "rimraf lib *.tsbuildinfo",
+    "build": "tsc -b",
+    "lint": "eslint --ext js,jsx,ts,tsx src",
+    "lint:fix": "eslint --ext js,jsx,ts,tsx src --fix",
+    "generate": "ts-node scripts/generate.ts"
+  }
+}

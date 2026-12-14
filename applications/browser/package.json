@@ -24,7 +24,7 @@
   "theia": {
       "frontend": {
           "config": {
-              "applicationName": "CDT Cloud Blueprint",
+              "applicationName": "nornForge",
               "warnOnPotentiallyInsecureHostPattern": false,
               "defaultIconTheme": "theia-file-icons",
               "preferences": {
@@ -41,7 +41,7 @@
               "warnOnPotentiallyInsecureHostPattern": false,
               "startupTimeout": -1,
               "resolveSystemPlugins": false,
-              "configurationFolder": ".cdt-cloud-blueprint",
+              "configurationFolder": ".nornforge",
               "frontendConnectionTimeout": 3000
           }
       },
@@ -122,6 +122,7 @@
     "fs-extra": "^9.0.1",
     "cdt-cloud-blueprint-updater-ext": "1.66.200",
     "cdt-cloud-blueprint-product-ext": "1.66.200",
+    "nornforge-ext": "1.66.200",
     "@eclipse-cdt-cloud/blueprint-examples": "1.66.200",
     "@eclipse-cdt-cloud/trace-server-manager": "1.66.200",
     "@eclipse-cdt-cloud/trace-server-proxy": "1.66.200"

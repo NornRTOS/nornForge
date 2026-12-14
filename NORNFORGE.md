@@ -1,0 +1,65 @@
+# nornForge
+
+nornForge is the IDE for nornRTOS. It is built on CDT Cloud Blueprint (Eclipse Theia), and
+this repository is a clone of it with one extension added, `theia-extensions/nornforge`.
+The upstream repository is the git remote `upstream`; everything else in the tree is
+Blueprint's, and its own README.md describes how to build and package it.
+
+## What the extension adds
+
+- **The nornRTOS SDK from the public sources.** At start-up the backend brings a clone
+  of https://github.com/NornRTOS/nornRTOS (with its submodules: the kernel and the
+  modules) up to the newest public commit, in `~/.nornforge/sdk/nornRTOS`. The first
+  start clones it. The command "nornForge: Update nornRTOS SDK" does the same on demand.
+  A tree with local changes that cannot be fast-forwarded is left as it is, and the IDE
+  says so.
+- **File > New > New nornRTOS Project...**, a guide of four pages:
+  - Project: the name and the board. The boards are read from the installed SDK
+    (nornCore's Makefile), so a board appears when a public release has it.
+  - Kernel: the tick rate and the basic switches of rtos_config.h.
+  - Advanced: the switches most projects leave alone, the timer task, spare task slots.
+  - Tasks: the tasks the project starts with (at a period, with a pause, or woken by
+    another task through a semaphore), what each does, its stack, and an idle hook.
+- **The project it writes**: `<name>.c` with every call explained in a comment,
+  `rtos_config.h` with only the settings that differ from the kernel's defaults,
+  `app.mk`, a `Makefile` that builds against the SDK, a README, and build, simulate,
+  upload and monitor tasks in `.theia/tasks.json`.
+
+| Environment variable | Meaning | Default |
+|---|---|---|
+| `NORNFORGE_SDK_DIR` | where the SDK is kept | `~/.nornforge/sdk/nornRTOS` |
+| `NORNFORGE_SDK_URL` | where it is fetched from | the public repository |
+| `NORNFORGE_SDK_AUTO_UPDATE=0` | no fetch at start-up | fetch |
+
+## Licence
+
+The extension, `theia-extensions/nornforge`, is Tenforward AB's and is licensed under
+Apache-2.0 (its LICENSE file). The rest of the tree is CDT Cloud Blueprint's and keeps
+its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
+
+## Building and running
+
+System packages for the native modules (Debian/Ubuntu):
+`sudo apt install libxkbfile-dev libsecret-1-dev`.
+
+    yarn                        dependencies
+    yarn build:extensions       the extensions, nornforge among them
+    yarn browser build          the browser application (development mode)
+    yarn browser start          http://localhost:3000
+
+The compilers and emulators are not part of nornForge yet: the generated projects find
+them as the SDK's Makefiles say (modules/nornCore/port/*/arch.mk).
+
+## Trying the generator without the IDE
+
+    cd theia-extensions/nornforge
+    yarn generate esp32 ~/.nornforge/sdk/nornRTOS /tmp/myapp     the guide's defaults for a board
+    yarn generate options.json <sdk> <folder>                    a ProjectOptions file
+    make -C /tmp/myapp sim
+
+## Where things are
+
+    theia-extensions/nornforge/src/common/model.ts       boards, switches, the options and their checks
+    theia-extensions/nornforge/src/common/generator.ts   the project's files from the options
+    theia-extensions/nornforge/src/node/                 the SDK and the writing of a project
+    theia-extensions/nornforge/src/browser/              the guide and the commands
