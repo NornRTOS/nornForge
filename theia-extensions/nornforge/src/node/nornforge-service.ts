@@ -30,6 +30,8 @@ import { Dirent, promises as fsp } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { generateProject } from '../common/generator';
+import { ProjectSettings, SettingsPlan } from '../common/project-settings';
+import { applyProjectSettings, discardProjectSettings, planProjectSettings, readProjectSettings, recordNewProject } from './project-settings';
 import { writeCompileDatabase } from './compile-database';
 import { emulatorDebugConfiguration } from './debug-emulator';
 import { makefileMap, sdkModules } from './sdk-modules';
@@ -108,11 +110,15 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return this.readSdk();
     }
 
-    protected async readSdk(): Promise<SdkInfo> {
-        const dir = this.customDir || (this.current ? versionDir(this.current) : '');
+    protected readSdk(): Promise<SdkInfo> {
+        return this.sdkInfoAt(this.customDir || (this.current ? versionDir(this.current) : ''), this.current, !!this.customDir);
+    }
+
+    /** What an SDK tree has: its boards, modules and kernel switches. */
+    protected async sdkInfoAt(dir: string, release: string, custom: boolean): Promise<SdkInfo> {
         const installed = await installedVersions();
         const info: SdkInfo = {
-            path: '', version: '', custom: !!this.customDir, url: this.sdkUrl, boards: [], modules: [], knownFlags: [],
+            path: '', version: '', custom, url: this.sdkUrl, boards: [], modules: [], knownFlags: [],
             versions: Array.from(new Set([...this.remote, ...installed])).sort(compareVersions), problem: this.lastProblem
         };
         const core = path.join(dir, 'modules', 'nornCore');
@@ -121,7 +127,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
             return info;
         }
         info.path = dir;
-        info.version = this.customDir ? (await git(dir, ['describe', '--tags', '--always']).catch(() => '')).trim() || 'custom' : this.current;
+        info.version = custom ? (await git(dir, ['describe', '--tags', '--always']).catch(() => '')).trim() || 'custom' : release;
         // The boards are the ARCH_<board> = <arch> lines of nornCore's Makefile.
         const makefile = await fs.readFile(path.join(core, 'Makefile'), 'utf8');
         for (const m of makefile.matchAll(/^ARCH_([A-Za-z0-9_-]+)\s*=\s*(\w+)/gm)) {
@@ -183,6 +189,50 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return emulatorDebugConfiguration(dir, `${path.basename(dir)}: debug in the emulator${board ? ` (as ${board})` : ''}`, board);
     }
 
+    /** The SDK a project builds with (its release, fetched if need be, or its own tree). */
+    protected async projectSdkInfo(dir: string): Promise<SdkInfo> {
+        const { version, sdk } = await projectSdk(dir);
+        if (version && !(await fs.pathExists(path.join(sdk, 'modules', 'nornCore', 'Makefile')))) {
+            await ensureVersion(this.sdkUrl, version);
+        }
+        const info = await this.sdkInfoAt(sdk ? this.expand(sdk) : '', version, !version);
+        if (!info.path) {
+            throw new Error(info.problem ?? 'the project\'s Makefile names no nornRTOS');
+        }
+        return info;
+    }
+
+    async projectSettings(folder: string): Promise<ProjectSettings & { sdk: SdkInfo }> {
+        const dir = FileUri.fsPath(new URI(folder));
+        return { ...(await readProjectSettings(dir)), sdk: await this.projectSdkInfo(dir) };
+    }
+
+    async planProjectSettings(folder: string, options: ProjectOptions): Promise<SettingsPlan> {
+        const dir = FileUri.fsPath(new URI(folder));
+        return planProjectSettings(dir, (await this.projectSdkInfo(dir)).path, this.sameProject(dir, options));
+    }
+
+    async applyProjectSettings(folder: string, options: ProjectOptions, keep: string[]): Promise<void> {
+        const dir = FileUri.fsPath(new URI(folder));
+        const sdk = await this.projectSdkInfo(dir);
+        await applyProjectSettings(dir, sdk.path, this.sameProject(dir, options), keep);
+        await writeCompileDatabase(dir, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
+    }
+
+    async discardProjectSettings(folder: string): Promise<void> {
+        await discardProjectSettings(FileUri.fsPath(new URI(folder)));
+    }
+
+    /** The settings are checked as the guide checks them (the name is shown, not changed there). */
+    protected sameProject(dir: string, options: ProjectOptions): ProjectOptions {
+        const o = options;
+        const errors = validate(o);
+        if (errors.length > 0) {
+            throw new Error(errors.join(' '));
+        }
+        return o;
+    }
+
     async setProjectVersion(folder: string, version: string): Promise<void> {
         const dir = FileUri.fsPath(new URI(folder));
         await ensureVersion(this.sdkUrl, version);
@@ -203,9 +253,11 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         if (fs.existsSync(folder)) {
             throw new Error(`${folder} exists already.`);
         }
-        for (const file of generateProject(options, { path: sdk.path, version: sdk.version, custom: sdk.custom }, makefileMap(sdk.path))) {
+        const files = generateProject(options, { path: sdk.path, version: sdk.version, custom: sdk.custom }, makefileMap(sdk.path));
+        for (const file of files) {
             await fs.outputFile(path.join(folder, file.path), file.content);
         }
+        await recordNewProject(folder, options, files);
         // For the editor at once; a toolchain that is not there yet only means it comes with the first build.
         await writeCompileDatabase(folder, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
         return {

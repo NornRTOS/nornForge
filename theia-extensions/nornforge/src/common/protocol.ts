@@ -13,6 +13,7 @@
  ********************************************************************************/
 
 import { ProjectOptions, SdkInfo } from './model';
+import { ProjectSettings, SettingsPlan } from './project-settings';
 import { ToolState } from './tools';
 
 export const NornForgeService = Symbol('NornForgeService');
@@ -89,6 +90,13 @@ export interface NornForgeService {
     emulatorDebugConfiguration(folder: string, board?: string): Promise<{ configuration?: object, problem?: string }>;
     /** The project to another release: fetched, the Makefile's pin, the editor's index. */
     setProjectVersion(folder: string, version: string): Promise<void>;
+    /** Project Settings: the guide's choices for a project (URI of its folder) and the SDK it is pinned to. */
+    projectSettings(folder: string): Promise<ProjectSettings & { sdk: SdkInfo }>;
+    /** What new settings would write; the files changed by hand wait in .norn/proposed to be compared. */
+    planProjectSettings(folder: string, options: ProjectOptions): Promise<SettingsPlan>;
+    /** Writes the new settings, except the files named in keep; src/ is never written. */
+    applyProjectSettings(folder: string, options: ProjectOptions, keep: string[]): Promise<void>;
+    discardProjectSettings(folder: string): Promise<void>;
     setUserState(key: string, value: unknown): Promise<void>;
     /** The nornRTOS projects in these folders (URIs) and up to three levels below them. */
     findProjects(roots: string[]): Promise<ProjectInfo[]>;

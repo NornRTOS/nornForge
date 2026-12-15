@@ -333,7 +333,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     }
 
     /** The project, asked for when it is not clear. */
-    protected async needProject(): Promise<ProjectInfo | undefined> {
+    async needProject(): Promise<ProjectInfo | undefined> {
         if (this.projects.length === 0) {
             await this.refreshProjects();
         }

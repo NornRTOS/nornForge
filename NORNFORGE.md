@@ -97,6 +97,26 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## Changing a project afterwards: Project Settings
+
+nornForge: Project Settings... (also File > Preferences) opens the guide again on the
+project: board, modules, kernel settings, the advanced ones and the tasks; the name and
+the folder stay. The guide's choices are kept in `.norn/nornforge.json` (without the
+network's name and password, which stay in the git-ignored `include/nw_secrets.h`),
+with a sha256 of every file the guide owns as it last wrote it.
+
+| Files | On Apply |
+|---|---|
+| `include/rtos_config.h`, `app.mk`, `.norn/tasks.json`, `.norn/settings.json` | written again when they are as nornForge wrote them; changed by hand, the difference opens first and you choose: write the new one, or keep yours (asked again next time) |
+| `include/nw_secrets.h`, `nw_secrets.example.h` | made when a network module comes in and they are not there; nornHTTP adds its server's lines; never written over |
+| `.gitignore` | gets `include/nw_secrets.h` when nornWIFI comes in |
+| `src/` | never written: when the example changes with the settings, the new one goes to `.norn/suggested/main.c`, opened as a difference beside yours |
+
+A project of before the record is read back from `app.mk` and `rtos_config.h` (the
+tasks are the guide's defaults); a file that is what the guide writes for those settings
+counts as untouched. Fewer task slots than before is warned about: `src/main.c` may start
+a task at a priority that is gone.
+
 ## Debugging in the emulator
 
 The toolbar's Debug button builds the project for the debugger (`make DEBUG=1`: -Og -g3

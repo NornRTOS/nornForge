@@ -9,8 +9,10 @@
  ********************************************************************************/
 
 /********************************************************************************
- * nornForge: the new project guide. Four pages over one ProjectOptions: the project
- * and its board, the kernel's basic settings, the advanced ones, and the tasks.
+ * nornForge: the new project guide. Five pages over one ProjectOptions: the project
+ * and its board, the modules, the kernel's basic settings, the advanced ones, and the
+ * tasks. Opened on an existing project it is Project Settings: the same pages, the
+ * project's name and place fixed.
  ********************************************************************************/
 
 import { DialogError, DialogMode } from '@theia/core/lib/browser/dialogs';
@@ -42,6 +44,14 @@ export interface NewProjectHelpers {
     check(parent: string, name: string): Promise<{ parentExists: boolean, taken: boolean }>;
 }
 
+/** Project Settings: the project the guide is opened on. */
+export interface ExistingProject {
+    options: ProjectOptions;
+    /** false: the choices were read back from app.mk and rtos_config.h (no .norn/nornforge.json). */
+    recorded: boolean;
+    folder: string;
+}
+
 export class NewProjectDialog extends ReactDialog<NewProject> {
 
     protected options: ProjectOptions;
@@ -49,13 +59,14 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
     /** A line about what the guide did on its own (modules taken in or out). */
     protected note = '';
 
-    constructor(protected readonly sdk: SdkInfo, protected location: string, protected readonly helpers: NewProjectHelpers) {
-        super({ title: 'New nornRTOS Project', maxWidth: 760 });
+    constructor(protected readonly sdk: SdkInfo, protected location: string, protected readonly helpers: NewProjectHelpers,
+        protected readonly existing?: ExistingProject) {
+        super({ title: existing ? `Project Settings: ${existing.options.name}` : 'New nornRTOS Project', maxWidth: 760 });
         const first = sdk.boards.find(b => b.id === 'esp32') ?? sdk.boards[0];
-        this.options = defaultOptions(first ? first.id : 'esp32');
+        this.options = existing ? existing.options : defaultOptions(first ? first.id : 'esp32');
         this.node.classList.add('nornforge-dialog');
         this.appendCloseButton('Cancel');
-        this.appendAcceptButton('Create');
+        this.appendAcceptButton(existing ? 'Apply' : 'Create');
     }
 
     get value(): NewProject {
@@ -66,6 +77,9 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
         const errors = validate(value.options);
         if (errors.length > 0) {
             return errors[0];
+        }
+        if (this.existing) {
+            return '';
         }
         if (!value.location.trim()) {
             return 'Say where the project goes.';
@@ -147,6 +161,9 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
 
     protected renderProject(): React.ReactNode {
         const o = this.options;
+        if (this.existing) {
+            return this.renderExisting();
+        }
         return <>
             {this.sdk.problem && <div className='nornforge-warning'>{this.sdk.problem}</div>}
             <label className='nornforge-field'>
@@ -172,7 +189,13 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
                 <small>The project is made in {joinPath(this.location, o.name || 'name')} (src/, include/, app.mk) and
                     opened as the workspace, one project per window as in PlatformIO.</small>
             </div>
-            <div className='nornforge-field'>
+            {this.renderBoards()}
+        </>;
+    }
+
+    protected renderBoards(): React.ReactNode {
+        const o = this.options;
+        return <div className='nornforge-field'>
                 <span>Board</span>
                 <div className='nornforge-boards'>
                     {this.sdk.boards.map(b => {
@@ -188,7 +211,19 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
                     })}
                 </div>
                 <small>The boards of the installed SDK ({this.sdk.path}). New boards appear here when a public release has them.</small>
-            </div>
+            </div>;
+    }
+
+    protected renderExisting(): React.ReactNode {
+        return <>
+            <p className='nornforge-intro'>The settings of {this.options.name} ({this.existing!.folder}), made with nornRTOS {this.sdk.version}.
+                Apply writes include/rtos_config.h, app.mk and .norn/ again; a file of them that you changed yourself is shown
+                as a difference first and you choose. src/ is not written: when the example changes with the settings, the new
+                one is put in .norn/suggested/main.c, beside yours.</p>
+            {!this.existing!.recorded && <div className='nornforge-note'>The project has no record of the guide's choices yet
+                (.norn/nornforge.json): the board, the modules and the kernel's settings were read from app.mk and rtos_config.h,
+                the tasks are the guide's defaults. Apply writes the record.</div>}
+            {this.renderBoards()}
         </>;
     }
 
@@ -363,8 +398,11 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
             this.change({ tasks: o.tasks.filter((_, k) => k !== i).map(t => t.wakes === name ? { ...t, wakes: '' } : t) });
         };
         return <>
-            <p className='nornforge-intro'>The tasks the project starts with, lowest priority first. Each gets a function with
-                its loop written out and explained, and a line in main() that creates it.</p>
+            {this.existing
+                ? <p className='nornforge-intro'>The tasks of the guide's example, lowest priority first. src/main.c is yours and is not
+                    written again: the tasks here count for the task slots of rtos_config.h and shape the example in .norn/suggested/main.c.</p>
+                : <p className='nornforge-intro'>The tasks the project starts with, lowest priority first. Each gets a function with
+                    its loop written out and explained, and a line in main() that creates it.</p>}
             <table className='nornforge-tasks'>
                 <thead><tr><th>Prio</th><th>Name</th><th>Runs</th><th>Time (ms)</th><th>Does</th><th>Wakes</th><th>Stack</th><th></th></tr></thead>
                 <tbody>
