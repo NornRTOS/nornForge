@@ -38,6 +38,7 @@ export const NORNFORGE_TOOLBAR_GROUPS: ToolbarItemDeflated[][] = [
         button(NornForgeRunCommands.UPLOAD, 'Upload: write the image that is built to the board, without building'),
         button(NornForgeRunCommands.BUILD_UPLOAD, 'Build and Upload'),
         button(NornForgeRunCommands.MONITOR, 'Serial Monitor: the board\'s console'),
+        button(NornForgeRunCommands.PLOTTER, 'Serial Plotter: the lines of numbers the board sends, as a chart'),
         button(NornForgeRunCommands.DEBUG, 'Debug in the Emulator: breakpoints and stepping in QEMU (ESP32) or simavr (AVR)')
     ],
     [{ id: NORNFORGE_TOOLBAR_STATUS, group: 'contributed' }]
@@ -95,6 +96,7 @@ export class NornForgeRunContribution implements CommandContribution, FrontendAp
         commands.registerCommand(NornForgeRunCommands.UPLOAD, { execute: () => this.runner.upload() });
         commands.registerCommand(NornForgeRunCommands.BUILD_UPLOAD, { execute: () => this.runner.buildAndUpload() });
         commands.registerCommand(NornForgeRunCommands.MONITOR, { execute: () => this.runner.toggleMonitor() });
+        commands.registerCommand(NornForgeRunCommands.MONITOR_SETTINGS, { execute: () => this.runner.monitorSettings() });
         commands.registerCommand(NornForgeRunCommands.SELECT_PORT, { execute: () => this.runner.selectPort() });
         commands.registerCommand(NornForgeRunCommands.SELECT_PROJECT, { execute: () => this.runner.selectProject() });
         commands.registerCommand(NornForgeRunCommands.CHANGE_VERSION, { execute: () => this.runner.changeVersion() });

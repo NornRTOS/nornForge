@@ -97,6 +97,31 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## The serial monitor and the plotter
+
+The monitor (the toolbar's plug) is a Node program in a terminal
+(`~/.nornforge/serial-monitor.js`). Its settings are per project, in the project's
+`.norn/settings.json`, changed with nornForge: Serial Monitor Settings... (an open
+monitor starts again with them) or in the settings editor:
+
+| Setting | Default | |
+|---|---|---|
+| `nornforge.monitor.baud` | 115200 | nornRTOS's UART_BAUD_DEFAULT; the tab says the rate |
+| `nornforge.monitor.timestamps` | off | the time before every line; Ctrl+T in the monitor |
+| `nornforge.monitor.lineMode` | off | a line edited here (history on the arrow keys), sent with Enter; Ctrl+E. Off, each key goes at once, as nosh wants it |
+| `nornforge.monitor.lineEnding` | CRLF | what Enter sends in line mode |
+| `nornforge.monitor.log` | off | every line with its time to `logs/serial-<date>-<time>.log` (`logs/` added to .gitignore) |
+
+Ctrl+] ends the monitor. Every line it receives is also appended to
+`~/.nornforge/monitors/<pid>.lines` (begun afresh past 1 MB, removed when it ends),
+which the **Serial Plotter** (the toolbar's chart button) reads four times a second:
+a line of numbers, as the Arduino IDE's plotter reads them (`temp:21.5 hum:40`,
+`1 2 3`, up to eight), is a sample; other lines are left out. The last 600 samples,
+one line per value in a fixed colour order (checked for colour vision deficiency and
+contrast against the dark and light panels), a legend with the latest values, names
+at the lines' ends for up to four, a crosshair with the values under the pointer, Pause,
+Clear, and a table of the last 50 samples.
+
 ## Memory after a build
 
 After every build from the toolbar the status bar has `RAM n % · flash n %` (red when a

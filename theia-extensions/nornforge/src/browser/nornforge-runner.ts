@@ -13,6 +13,8 @@
  * the one chosen) through its Makefile, with the serial port chosen here.
  ********************************************************************************/
 
+import { PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
+import { DEFAULT_MONITOR_OPTIONS, MONITOR_BAUDS, MonitorOptions } from '../common/monitor';
 import { Command, Emitter, MessageService } from '@theia/core';
 import { FrontendApplicationContribution, QuickPickItem, QuickPickService, StatusBar, StatusBarAlignment, StorageService } from '@theia/core/lib/browser';
 import { FrontendApplicationStateService } from '@theia/core/lib/browser/frontend-application-state';
@@ -37,6 +39,8 @@ export namespace NornForgeRunCommands {
     export const UPLOAD: Command = { id: 'nornforge.upload', category: 'nornForge', label: 'Upload', iconClass: 'codicon codicon-arrow-right' };
     export const BUILD_UPLOAD: Command = { id: 'nornforge.buildUpload', category: 'nornForge', label: 'Build and Upload', iconClass: 'codicon codicon-rocket' };
     export const MONITOR: Command = { id: 'nornforge.monitor', category: 'nornForge', label: 'Serial Monitor', iconClass: 'codicon codicon-plug' };
+    export const MONITOR_SETTINGS: Command = { id: 'nornforge.monitorSettings', category: 'nornForge', label: 'Serial Monitor Settings...', iconClass: 'codicon codicon-settings' };
+    export const PLOTTER: Command = { id: 'nornforge.plotter', category: 'nornForge', label: 'Serial Plotter', iconClass: 'codicon codicon-graph-line' };
     export const SELECT_PORT: Command = { id: 'nornforge.selectPort', category: 'nornForge', label: 'Select Serial Port...', iconClass: 'codicon codicon-debug-disconnect' };
     export const SELECT_PROJECT: Command = { id: 'nornforge.selectProject', category: 'nornForge', label: 'Select Project...', iconClass: 'codicon codicon-chip' };
     export const DEBUG: Command = { id: 'nornforge.debug', category: 'nornForge', label: 'Debug in the Emulator', iconClass: 'codicon codicon-debug-alt' };
@@ -44,7 +48,6 @@ export namespace NornForgeRunCommands {
 }
 
 /** The console of every nornRTOS board (hal/uart.h, UART_BAUD_DEFAULT). */
-export const MONITOR_BAUD = 115200;
 
 const PORT_KEY = 'nornforge.port';
 const PROJECT_KEY = 'nornforge.project';
@@ -68,6 +71,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     @inject(WindowService) protected readonly windowService: WindowService;
     @inject(NornForgeTools) protected readonly tools: NornForgeTools;
     @inject(FrontendApplicationStateService) protected readonly appState: FrontendApplicationStateService;
+    @inject(PreferenceService) protected readonly preferences: PreferenceService;
 
     protected readonly onDidChangeEmitter = new Emitter<void>();
     readonly onDidChange = this.onDidChangeEmitter.event;
@@ -478,10 +482,71 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         await this.openMonitor(path, label);
     }
 
+    /** The monitor's settings for a project: its .norn/settings.json, else the user's, else the defaults. */
+    monitorOptions(p: ProjectInfo | undefined): MonitorOptions {
+        const get = <T>(key: string, fallback: T): T => this.preferences.get<T>(`nornforge.monitor.${key}`, fallback, p?.folder);
+        const d = DEFAULT_MONITOR_OPTIONS;
+        return {
+            baud: get('baud', d.baud), timestamps: get('timestamps', d.timestamps), lineMode: get('lineMode', d.lineMode),
+            lineEnding: get('lineEnding', d.lineEnding), log: get('log', d.log)
+        };
+    }
+
+    /** The port of the open monitor, for the plotter. */
+    get monitorPort(): string | undefined {
+        return this.monitor?.port;
+    }
+
+    /** The monitor's settings, one at a time, written to the project's .norn/settings.json;
+        an open monitor starts again with them. */
+    async monitorSettings(): Promise<void> {
+        const p = await this.needProject();
+        if (!p) {
+            return;
+        }
+        for (;;) {
+            const o = this.monitorOptions(p);
+            const onOff = (b: boolean) => b ? 'on' : 'off';
+            const pick = await this.quickPick.show([
+                { label: `Baud rate: ${o.baud}`, description: 'the console\'s speed; nornRTOS: UART_BAUD_DEFAULT, 115200', id: 'baud' },
+                { label: `Timestamps: ${onOff(o.timestamps)}`, description: 'the time before each line (Ctrl+T in the monitor)', id: 'timestamps' },
+                { label: `Line mode: ${onOff(o.lineMode)}`, description: 'edit a line here and send it with Enter (Ctrl+E); off: each key at once', id: 'lineMode' },
+                { label: `Enter sends: ${o.lineEnding}`, description: 'in line mode', id: 'lineEnding' },
+                { label: `Log to a file: ${onOff(o.log)}`, description: 'logs/serial-<date>.log in the project, each line with its time', id: 'log' }
+            ], { placeholder: `The serial monitor of ${p.name}: choose what to change (Escape: done)` });
+            if (!pick) {
+                return;
+            }
+            let value: unknown;
+            if (pick.id === 'baud') {
+                const baud = await this.quickPick.show(MONITOR_BAUDS.map(b => ({ label: String(b), description: b === o.baud ? 'now' : '', id: String(b) })),
+                    { placeholder: 'Baud rate' });
+                if (!baud) {
+                    continue;
+                }
+                value = Number(baud.id);
+            } else if (pick.id === 'lineEnding') {
+                value = { CR: 'LF', LF: 'CRLF', CRLF: 'CR' }[o.lineEnding];
+            } else {
+                value = !(o as unknown as { [k: string]: boolean })[pick.id!];
+            }
+            await this.preferences.set(`nornforge.monitor.${pick.id}`, value, PreferenceScope.Folder, p.folder);
+            if (this.monitor) {
+                const { port } = this.monitor;
+                const label = this.portLabel && this.portPath === port ? this.portLabel : port;
+                this.monitor.widget.dispose();
+                await new Promise(resolve => setTimeout(resolve, 300));
+                await this.openMonitor(port, label);
+            }
+        }
+    }
+
     protected async openMonitor(path: string, label: string): Promise<void> {
-        const launch = await this.service.monitorLaunch(path, MONITOR_BAUD);
+        const p = this.project;
+        const options = this.monitorOptions(p);
+        const launch = await this.service.monitorLaunch(path, options, p?.folder);
         const widget = await this.terminalService.newTerminal({
-            title: `Monitor: ${label || path}`,
+            title: `Monitor: ${label || path} (${options.baud})`,
             shellPath: launch.shellPath,
             shellArgs: launch.shellArgs,
             env: launch.env,

@@ -32,6 +32,7 @@ import * as path from 'path';
 import { generateProject } from '../common/generator';
 import { ExampleInfo, ExampleProject } from '../common/examples';
 import { MemoryReport } from '../common/memory';
+import { MonitorOptions } from '../common/monitor';
 import { memoryReport } from './memory-report';
 import { ProjectSettings, SettingsPlan } from '../common/project-settings';
 import { createFromExample, listExamples } from './sdk-examples';
@@ -446,12 +447,59 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return ports;
     }
 
-    async monitorLaunch(port: string, baud: number): Promise<MonitorLaunch> {
+    async monitorLaunch(port: string, options: MonitorOptions, folder?: string): Promise<MonitorLaunch> {
         const script = path.join(os.homedir(), '.nornforge', 'serial-monitor.js');
         await fs.outputFile(script, SERIAL_MONITOR_SCRIPT);        // the IDE's own version, every time
+        let log = '';
+        if (options.log && folder) {
+            // logs/ of the project, kept out of git.
+            const dir = FileUri.fsPath(new URI(folder));
+            const d = new Date();
+            const two = (n: number) => String(n).padStart(2, '0');
+            const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+            log = path.join(dir, 'logs', `serial-${stamp}.log`);
+            const ignore = path.join(dir, '.gitignore');
+            const text = await fs.readFile(ignore, 'utf8').catch(() => undefined);
+            if (text !== undefined && !/^\/?logs\/?$/m.test(text)) {
+                await fs.writeFile(ignore, text.replace(/\n?$/, '\n') + '# the serial monitor\'s logs\nlogs/\n');
+            }
+        }
+        const eol = { CR: '\r', LF: '\n', CRLF: '\r\n' }[options.lineEnding] ?? '\r\n';
         // The backend's own Node: in the Electron application that is Electron, which runs
         // as Node with ELECTRON_RUN_AS_NODE.
-        return { shellPath: process.execPath, shellArgs: [script, port, String(baud)], env: { ELECTRON_RUN_AS_NODE: '1' } };
+        return {
+            shellPath: process.execPath, shellArgs: [script, port, String(options.baud)],
+            env: { ELECTRON_RUN_AS_NODE: '1', NORNFORGE_MONITOR: JSON.stringify({ timestamps: options.timestamps, lineMode: options.lineMode, eol, log }) }
+        };
+    }
+
+    async monitorLines(port: string, offset: number): Promise<{ lines: string[], offset: number, running: boolean }> {
+        for (const name of await fs.readdir(this.monitors).catch(() => [] as string[])) {
+            if (!name.endsWith('.json')) {
+                continue;
+            }
+            const entry = await fs.readJson(path.join(this.monitors, name)).catch(() => undefined);
+            if (!entry || entry.port !== port || !entry.lines || !(await this.isMonitor(parseInt(name, 10)))) {
+                continue;
+            }
+            const size = (await fs.stat(entry.lines).catch(() => undefined))?.size ?? 0;
+            const from = offset > size ? 0 : offset;        // begun afresh past 1 MB
+            if (size === from) {
+                return { lines: [], offset: from, running: true };
+            }
+            const fd = await fs.open(entry.lines, 'r');
+            try {
+                const length = Math.min(size - from, 256 * 1024);
+                const buffer = Buffer.alloc(length);
+                await fs.read(fd, buffer, 0, length, from);
+                const text = buffer.toString('latin1');
+                const end = text.lastIndexOf('\n') + 1;   // whole lines only
+                return { lines: text.slice(0, end).split('\n').slice(0, -1), offset: from + end, running: true };
+            } finally {
+                await fs.close(fd);
+            }
+        }
+        return { lines: [], offset: 0, running: false };
     }
 
     protected readonly monitors = path.join(os.homedir(), '.nornforge', 'monitors');
@@ -474,11 +522,12 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         let n = 0;
         for (const name of await fs.readdir(this.monitors).catch(() => [] as string[])) {
             const pid = parseInt(name, 10);
-            if (!(pid > 0)) {
-                continue;
+            if (!(pid > 0) || !name.endsWith('.json')) {
+                continue;                                   // <pid>.lines: the plotter's
             }
             if (!(await this.isMonitor(pid))) {
                 await fs.remove(path.join(this.monitors, name)).catch(() => undefined);
+                await fs.remove(path.join(this.monitors, `${pid}.lines`)).catch(() => undefined);
                 continue;
             }
             try {

@@ -15,6 +15,7 @@
 import { ProjectOptions, SdkInfo } from './model';
 import { ExampleInfo, ExampleProject } from './examples';
 import { MemoryReport } from './memory';
+import { MonitorOptions } from './monitor';
 import { ProjectSettings, SettingsPlan } from './project-settings';
 import { ToolState } from './tools';
 
@@ -111,7 +112,9 @@ export interface NornForgeService {
     /** The serial ports there are now. */
     listSerialPorts(): Promise<SerialPortInfo[]>;
     /** The serial monitor for this port, as a program for a terminal. */
-    monitorLaunch(port: string, baud: number): Promise<MonitorLaunch>;
+    monitorLaunch(port: string, options: MonitorOptions, folder?: string): Promise<MonitorLaunch>;
+    /** The lines a monitor on this port received after offset (for the plotter); running is false when no monitor has the port. */
+    monitorLines(port: string, offset: number): Promise<{ lines: string[], offset: number, running: boolean }>;
     /** Every serial monitor lets go of its port (before an upload); the number of them. */
     pauseMonitors(): Promise<number>;
     /** And opens it again. */

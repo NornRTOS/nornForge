@@ -79,3 +79,19 @@
 .nf-bar.high > div { background: var(--theia-editorWarning-foreground); }
 .nf-bar.full > div { background: var(--theia-editorError-foreground); }
 .theia-statusBar .nf-memory-full { color: var(--theia-editorError-foreground); }
+
+/* The serial plotter */
+.nornforge-plotter { overflow: hidden; }
+.nf-plotter { display: flex; flex-direction: column; height: 100%; font-size: var(--theia-ui-font-size1); }
+.nf-plotter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; }
+.nf-plotter-bar .theia-button { margin: 0; min-width: 0; padding: 2px 8px; }
+.nf-plotter-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.nf-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.nf-legend-item i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.nf-legend-item b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.nf-plotter-state { margin-left: auto; color: var(--theia-descriptionForeground); }
+.nf-plotter-canvas { flex: 1; min-height: 80px; position: relative; }
+.nf-plotter-canvas canvas { position: absolute; inset: 0; cursor: crosshair; }
+.nf-plotter-table { flex: 1; overflow: auto; padding: 0 10px; }
+.nf-plotter-table table { border-collapse: collapse; }
+.nf-plotter-table td, .nf-plotter-table th { padding: 1px 10px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--theia-panel-border); }

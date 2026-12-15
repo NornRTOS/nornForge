@@ -22,6 +22,9 @@ import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting
 import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
 import { NornForgeMemory, NornForgeMemoryWidget } from './nornforge-memory';
+import { NornForgePlotter, NornForgePlotterWidget } from './nornforge-plotter';
+import { PreferenceContribution } from '@theia/core/lib/common/preferences';
+import { MonitorPreferenceSchema } from '../common/monitor';
 import { NornForgeRunContribution, NornForgeToolbarStatus, nornForgeToolbarDefaults } from './nornforge-toolbar';
 import { NORNFORGE_SERVICE_PATH, NornForgeService } from '../common/protocol';
 import { NornForgeContribution } from './nornforge-contribution';
@@ -62,6 +65,14 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
         id: NornForgeMemoryWidget.ID,
         createWidget: () => ctx.container.get<NornForgeMemoryWidget>(NornForgeMemoryWidget)
     })).inSingletonScope();
+    bind(PreferenceContribution).toConstantValue({ schema: MonitorPreferenceSchema });
+    bind(NornForgePlotterWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: NornForgePlotterWidget.ID,
+        createWidget: () => ctx.container.get<NornForgePlotterWidget>(NornForgePlotterWidget)
+    })).inSingletonScope();
+    bind(NornForgePlotter).toSelf().inSingletonScope();
+    bind(CommandContribution).toService(NornForgePlotter);
     bind(NornForgeMemory).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeMemory);
     bind(CommandContribution).toService(NornForgeMemory);
