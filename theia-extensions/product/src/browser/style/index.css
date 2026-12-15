@@ -7,17 +7,6 @@
  * SPDX-License-Identifier: MIT
  ********************************************************************************/
 
-:root {
-    --cdtcloud-branding-logo: url(../icons/CDTCloudBlueprintLogo.png);
-}
-
-.theia-icon {
-    background-image: url("../icons/512-512.png");
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: contain;
-  }
-
 .gs-blue-header {
     color: #5088e7;
     text-transform: capitalize;
@@ -37,25 +26,7 @@
     padding-left: 20px;
 }
 
-.gs-logo {
-    background-image: var(--cdtcloud-branding-logo);
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: contain;
-    width: 250px;
-    height: 118px;
-    padding: 20px;
-}
 
-.ad-logo {
-    background-image: var(--cdtcloud-branding-logo);
-    background-position: center center;
-    background-repeat: no-repeat;
-    background-size: contain;
-    width: 250px;
-    height: 118px;
-    padding: 20px;
-}
 
 .ad-float {
     float: right;

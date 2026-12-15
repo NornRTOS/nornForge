@@ -49,8 +49,6 @@ export class TheiaIDEAboutDialog extends AboutDialog {
     protected renderContent(): React.ReactNode {
         return <div className='ad-container'>
             <div className='ad-float'>
-                <div className='ad-logo'>
-                </div>
                 {this.renderExtensions()}
             </div>
             {this.renderTitle()}

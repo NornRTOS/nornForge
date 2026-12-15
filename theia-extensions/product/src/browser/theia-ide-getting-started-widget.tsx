@@ -55,8 +55,6 @@ export class TheiaIDEGettingStartedWidget extends GettingStartedWidget {
         return <div className='gs-container'>
             <div className='gs-content-container'>
                 <div className='gs-float'>
-                    <div className='gs-logo'>
-                    </div>
                     {this.renderActions()}
                 </div>
                 {this.renderHeader()}
