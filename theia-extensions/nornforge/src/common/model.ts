@@ -58,6 +58,20 @@ export const BOARD_CATALOGUE: BoardInfo[] = [
     }
 ];
 
+/** How a board is put in the state its upload needs, when the upload cannot do it itself:
+    said after a failed upload and when no serial port is there. */
+export const UPLOAD_HINTS: { [board: string]: string } = {
+    blackpill_f401: 'The Black Pill takes its image over USB DFU. A board that runs a nornRTOS image is switched to DFU by the upload itself, '
+        + 'through its USB console; one that does not (new, erased, or an image that stopped) has no serial port: hold BOOT0 while '
+        + 'plugging it in (or hold BOOT0, press NRST), then upload again. Afterwards its console comes back as "nornRTOS nornOS console".',
+    pico2w: 'The Pico 2 W takes its image over USB. A board that runs a nornRTOS image is restarted for it through its USB console; '
+        + 'one that does not has no serial port: hold BOOTSEL while plugging it in, then upload again.',
+    esp32: 'The ESP32 is uploaded over its USB serial bridge: if the automatic reset does not take, hold BOOT while the upload starts.',
+    esp32s3: 'The ESP32-S3 is uploaded over USB: if the automatic reset does not take, hold BOOT while the upload starts.',
+    mega2560: 'The Mega 2560 is uploaded through its bootloader on the serial port: is the right port chosen (the status bar)?',
+    uno: 'The UNO is uploaded through its bootloader on the serial port: is the right port chosen (the status bar)?'
+};
+
 /** Boards without an emulator of their own, debugged in QEMU as the SDK's test bench of
     the same port: the kernel and the application's code run there; the board's USB
     console, Wi-Fi and PIO do not (debugging on the board is nornForge plan step 4b). */

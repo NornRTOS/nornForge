@@ -30,7 +30,7 @@ import { TerminalWidget } from '@theia/terminal/lib/browser/base/terminal-widget
 import { TerminalService } from '@theia/terminal/lib/browser/base/terminal-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { GCC_PROBLEM_MATCHER } from '../common/generator';
-import { EMULATOR_STAND_IN, boardInfo } from '../common/model';
+import { EMULATOR_STAND_IN, UPLOAD_HINTS, boardInfo } from '../common/model';
 import { NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
 import { NornForgeTools } from './nornforge-tools';
 
@@ -332,6 +332,10 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         const items: QuickPickItem[] = [auto, ...ports.map(p => ({
             label: p.label, description: p.device && p.device !== p.path ? p.device : '', detail: p.path, id: p.path
         }))];
+        const hint = this.project ? UPLOAD_HINTS[this.project.board] : undefined;
+        if (ports.length === 0 && hint && /BOOTSEL|BOOT0/.test(hint)) {
+            this.messages.info(`No serial port found. ${hint}`);       // a USB board that runs no nornRTOS console
+        }
         const pick = await this.quickPick.show(items, {
             placeholder: ports.length === 0 ? 'No serial port found: is the board connected?' : 'The serial port for upload and the monitor'
         });
@@ -370,7 +374,20 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     async upload(): Promise<boolean> {
         const p = await this.needProject();
-        return !!p && await this.make(p, 'upload', [this.uploadCommand(p)], true);
+        if (!p) {
+            return false;
+        }
+        const ok = await this.make(p, 'upload', [this.uploadCommand(p)], true);
+        this.afterUpload(p, ok);
+        return ok;
+    }
+
+    /** A failed upload: how the board is made ready for one, beside the task's output. */
+    protected afterUpload(p: ProjectInfo, ok: boolean): void {
+        const hint = UPLOAD_HINTS[p.board];
+        if (!ok && hint) {
+            this.messages.warn(`${p.name} was not uploaded (the task's output says why). ${hint}`);
+        }
     }
 
     async buildAndUpload(): Promise<boolean> {
@@ -380,6 +397,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         }
         const ok = await this.make(p, 'build and upload', ['make', this.uploadCommand(p)], true);
         this.onDidBuildEmitter.fire(p);           // built also when the upload failed; the report says when it was linked
+        this.afterUpload(p, ok);
         return ok;
     }
 
