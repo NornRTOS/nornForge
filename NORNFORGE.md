@@ -382,6 +382,8 @@ data is under ~/.config/nornForge; nornForge's settings and projects stay in ~/.
 Run from an AppImage (and the .deb not installed), nornForge puts itself in the
 application menu at start: ~/.local/share/applications/nornforge.desktop pointing at the
 AppImage where it is, and its icon in seven sizes under ~/.local/share/icons/hicolor. The
+entry names the icon by its path (COSMIC reads no icon theme under ~/.local/share/icons
+without an index.theme, so the name alone shows the generic icon). The
 entry is rewritten when the AppImage moves; one the user wrote (without
 X-nornForge-AppImage=true) is left alone. To take it out, delete those files.
 ## Trying the generator without the IDE

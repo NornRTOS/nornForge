@@ -80,6 +80,9 @@ export class NornForgeAppImageMenu implements ElectronMainApplicationContributio
         try {
             const share = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'));
             const desktop = path.join(share, 'applications', 'nornforge.desktop');
+            // The icon by its path: COSMIC reads no icon theme under ~/.local/share/icons
+            // without an index.theme, so the name alone shows the generic icon there.
+            const iconFile = path.join(share, 'icons', 'hicolor', '512x512', 'apps', 'nornforge.png');
             const entry = [
                 '[Desktop Entry]',
                 'Name=nornForge',
@@ -87,7 +90,7 @@ export class NornForgeAppImageMenu implements ElectronMainApplicationContributio
                 `Exec="${appImage}" %U`,
                 'Terminal=false',
                 'Type=Application',
-                'Icon=nornforge',
+                `Icon=${iconFile}`,
                 'StartupWMClass=nornForge',
                 'Categories=Development;IDE;',
                 'X-nornForge-AppImage=true',
