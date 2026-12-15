@@ -39,6 +39,10 @@ mac:
       schemes:
         - theia
   darkModeSupport: true
+  # Signed and notarized only when the CI has the keys (CSC_LINK, APPLE_API_KEY...); unsigned otherwise
+  hardenedRuntime: true
+  entitlements: entitlements.plist
+  entitlementsInherit: entitlements.plist
   target:
     - dmg
     - zip

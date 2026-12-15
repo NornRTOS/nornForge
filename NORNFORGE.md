@@ -386,6 +386,25 @@ entry names the icon by its path (COSMIC reads no icon theme under ~/.local/shar
 without an index.theme, so the name alone shows the generic icon). The
 entry is rewritten when the AppImage moves; one the user wrote (without
 X-nornForge-AppImage=true) is left alone. To take it out, delete those files.
+
+### Windows and macOS packages
+
+These are built by GitHub Actions (`.github/workflows/build.yml`), not on Linux: the
+native modules (node-pty, @parcel/watcher, keytar...) are compiled on each OS. Run the
+workflow on `main` and download the packages from the run's artifacts.
+
+The macOS package is signed and notarized when the repository has these Actions secrets,
+and unsigned without them:
+
+| Secret | What |
+|---|---|
+| `MAC_CERT_P12_BASE64` | the "Developer ID Application" certificate as .p12, base64 |
+| `MAC_CERT_PASSWORD` | the .p12's password |
+| `APPLE_API_KEY_P8` | the App Store Connect API key (.p8 file contents), for notarizing |
+| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | that key's id and issuer id |
+
+The app is signed with the hardened runtime and `applications/electron/entitlements.plist`.
+The Windows package is not signed yet.
 ## Trying the generator without the IDE
 
     cd theia-extensions/nornforge
