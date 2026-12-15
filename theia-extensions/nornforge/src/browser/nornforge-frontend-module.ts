@@ -22,6 +22,9 @@ import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting
 import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
 import { NornForgeMemory, NornForgeMemoryWidget } from './nornforge-memory';
+import { NornForgeAi, NornRtosChatAgent } from './nornforge-ai';
+import { Agent } from '@theia/ai-core/lib/common';
+import { ChatAgent } from '@theia/ai-chat/lib/common';
 import { NornForgePlotter, NornForgePlotterWidget } from './nornforge-plotter';
 import { PreferenceContribution } from '@theia/core/lib/common/preferences';
 import { MonitorPreferenceSchema } from '../common/monitor';
@@ -73,6 +76,12 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     })).inSingletonScope();
     bind(NornForgePlotter).toSelf().inSingletonScope();
     bind(CommandContribution).toService(NornForgePlotter);
+    bind(NornRtosChatAgent).toSelf().inSingletonScope();
+    bind(Agent).toService(NornRtosChatAgent);
+    bind(ChatAgent).toService(NornRtosChatAgent);
+    bind(NornForgeAi).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NornForgeAi);
+    bind(CommandContribution).toService(NornForgeAi);
     bind(NornForgeMemory).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeMemory);
     bind(CommandContribution).toService(NornForgeMemory);

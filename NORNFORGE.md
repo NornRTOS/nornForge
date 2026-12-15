@@ -97,6 +97,33 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## AI that knows nornRTOS
+
+The AI is off by default (`ai-features.AiEnable.enableAI`). Switched on, nornForge starts
+its MCP server (`~/.nornforge/nornforge-mcp.js`, a plain Node program over stdio,
+registered with the IDE's MCP client by code, not in the user's settings) and the chat
+has the agent **@nornRTOS**. The server's tools answer from the nornRTOS release the
+chosen project builds with (its Makefile's pin), each fact with its file and line:
+
+| Tool (in Theia `mcp_nornforge_...`) | What it gives |
+|---|---|
+| `project` | the board, the release and its SDK folder, the modules of app.mk and of the release |
+| `lookup` | a function, macro, constant or type: its declaration and Doxygen documentation, `file:line (nornRTOS vX)`; says so when the release does not have it |
+| `search` | words in the API (the modules' headers, vendor code left out), the READMEs, rtos_config.template.h and the examples, ranked |
+| `read` | lines of a file of the SDK (only inside it) |
+
+The project is the one chosen in nornForge (`nornforge.currentProject` in
+`~/.nornforge/nornforge-state.json`), or the one a call names. @nornRTOS's prompt has it
+look the API up before it answers, cite every fact as `file:line (nornRTOS vX)`, and say
+so when the release lacks something. The same server works for any MCP client:
+`node ~/.nornforge/nornforge-mcp.js [project]`.
+
+**nornForge: Add Mistral (AI models)...** asks for a Mistral key and adds Mistral Large
+(`mistral-large-latest`) and Codestral (`codestral-latest`) as OpenAI-compatible models
+(`https://api.mistral.ai/v1`), the key kept in the user's settings like the other
+providers' keys. Claude and OpenAI come with Theia's own packages. Note: Theia's
+OpenAI-compatible models pass tools to the model only when streaming (the default).
+
 ## The serial monitor and the plotter
 
 The monitor (the toolbar's plug) is a Node program in a terminal

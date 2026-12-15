@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "nornForge: the nornRTOS SDK from its public sources and a new-project guide",
   "dependencies": {
+    "@theia/ai-chat": "1.66.2",
+    "@theia/ai-core": "1.66.2",
+    "@theia/ai-mcp": "1.66.2",
     "@theia/core": "1.66.2",
     "@theia/debug": "1.66.2",
     "@theia/editor": "1.66.2",

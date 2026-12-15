@@ -100,6 +100,8 @@ export interface NornForgeService {
     /** Writes the new settings, except the files named in keep; src/ is never written. */
     applyProjectSettings(folder: string, options: ProjectOptions, keep: string[]): Promise<void>;
     discardProjectSettings(folder: string): Promise<void>;
+    /** nornForge's MCP server (~/.nornforge/nornforge-mcp.js), as a program to start. */
+    mcpLaunch(): Promise<{ command: string, args: string[], env: { [key: string]: string } }>;
     /** The memory report of a project's last build (build/<image>.elf and .map), if it is built. */
     memoryReport(folder: string): Promise<MemoryReport | undefined>;
     /** The examples of the installed SDK (examples/*). */

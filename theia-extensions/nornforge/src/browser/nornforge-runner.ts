@@ -87,6 +87,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     protected portPath = '';
     protected portLabel = '';
     protected monitor: { widget: TerminalWidget, port: string } | undefined;
+    protected sharedProject: string | undefined;
     protected readonly exits = new Map<number, number | undefined>();
     protected readonly exitWaiters = new Map<number, (code: number | undefined) => void>();
 
@@ -263,6 +264,12 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     }
 
     protected changed(): void {
+        // The project the AI's tools answer about (the MCP server reads it per call).
+        const folder = this.project ? new URI(this.project.folder).path.fsPath() : '';
+        if (folder !== this.sharedProject) {
+            this.sharedProject = folder;
+            this.service.setUserState('nornforge.currentProject', folder).catch(() => undefined);
+        }
         this.updateStatusBar();
         this.onDidChangeEmitter.fire();
     }

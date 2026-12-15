@@ -34,6 +34,7 @@ import { ExampleInfo, ExampleProject } from '../common/examples';
 import { MemoryReport } from '../common/memory';
 import { MonitorOptions } from '../common/monitor';
 import { memoryReport } from './memory-report';
+import { MCP_SERVER_SCRIPT } from './mcp-server-script';
 import { ProjectSettings, SettingsPlan } from '../common/project-settings';
 import { createFromExample, listExamples } from './sdk-examples';
 import { applyProjectSettings, discardProjectSettings, planProjectSettings, readProjectSettings, recordNewProject } from './project-settings';
@@ -222,6 +223,12 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         const sdk = await this.projectSdkInfo(dir);
         await applyProjectSettings(dir, sdk.path, this.sameProject(dir, options), keep);
         await writeCompileDatabase(dir, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
+    }
+
+    async mcpLaunch(): Promise<{ command: string, args: string[], env: { [key: string]: string } }> {
+        const script = path.join(os.homedir(), '.nornforge', 'nornforge-mcp.js');
+        await fs.outputFile(script, MCP_SERVER_SCRIPT);           // the IDE's own version, every time
+        return { command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' } };
     }
 
     memoryReport(folder: string): Promise<MemoryReport | undefined> {
