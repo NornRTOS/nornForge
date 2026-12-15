@@ -15,7 +15,8 @@
 
 import { ContainerModule, injectable } from '@theia/core/shared/inversify';
 import { ElectronMainApplication, ElectronMainApplicationContribution } from '@theia/core/lib/electron-main/electron-main-application';
-import { BrowserWindow, app, screen } from '@theia/core/electron-shared/electron';
+import { BrowserWindow, app, nativeImage, screen } from '@theia/core/electron-shared/electron';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
@@ -61,7 +62,64 @@ export class NornForgeWindowIcon implements ElectronMainApplicationContribution 
     }
 }
 
+/**
+ * Run from an AppImage, nornForge puts itself in the desktop's application menu: a
+ * nornforge.desktop and its icon (several sizes) under ~/.local/share, the entry pointing
+ * at the AppImage where it is now (rewritten when it moves). The window's Wayland app id
+ * is nornforge (desktopName of the application's package.json), so the dock shows the
+ * icon too. Left alone when the .deb is installed: its own entry is the one.
+ */
+@injectable()
+export class NornForgeAppImageMenu implements ElectronMainApplicationContribution {
+
+    onStart(): void {
+        const appImage = process.env.APPIMAGE;
+        if (os.platform() !== 'linux' || !appImage || fs.existsSync('/usr/share/applications/nornforge.desktop')) {
+            return;
+        }
+        try {
+            const share = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'));
+            const desktop = path.join(share, 'applications', 'nornforge.desktop');
+            const entry = [
+                '[Desktop Entry]',
+                'Name=nornForge',
+                'Comment=The IDE of nornRTOS',
+                `Exec="${appImage}" %U`,
+                'Terminal=false',
+                'Type=Application',
+                'Icon=nornforge',
+                'StartupWMClass=nornForge',
+                'Categories=Development;IDE;',
+                'X-nornForge-AppImage=true',
+                ''
+            ].join('\n');
+            const old = fs.existsSync(desktop) ? fs.readFileSync(desktop, 'utf8') : undefined;
+            if (old === entry) {
+                return;                                         // in the menu already, from here
+            }
+            if (old !== undefined && !old.includes('X-nornForge-AppImage=true')) {
+                return;                                         // an entry the user made: theirs
+            }
+            const icon = nativeImage.createFromPath(path.join(__dirname, '../../resources/icons/WindowIcon/512-512.png'));
+            if (!icon.isEmpty()) {
+                for (const size of [16, 32, 48, 64, 128, 256, 512]) {
+                    const dir = path.join(share, 'icons', 'hicolor', `${size}x${size}`, 'apps');
+                    fs.mkdirSync(dir, { recursive: true });
+                    fs.writeFileSync(path.join(dir, 'nornforge.png'), (size === 512 ? icon : icon.resize({ width: size, height: size, quality: 'best' })).toPNG());
+                }
+            }
+            fs.mkdirSync(path.dirname(desktop), { recursive: true });
+            fs.writeFileSync(desktop, entry);
+            console.info(`nornForge: added to the application menu (${desktop})`);
+        } catch (e) {
+            console.warn('nornForge: the application menu entry was not written', e);
+        }
+    }
+}
+
 export default new ContainerModule(bind => {
+    bind(NornForgeAppImageMenu).toSelf().inSingletonScope();
+    bind(ElectronMainApplicationContribution).toService(NornForgeAppImageMenu);
     bind(NornForgeWindowIcon).toSelf().inSingletonScope();
     bind(ElectronMainApplicationContribution).toService(NornForgeWindowIcon);
 });

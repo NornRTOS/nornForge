@@ -373,6 +373,17 @@ the projects' Makefiles. The distribution's packages (gcc-avr, avr-libc, avrdude
 simavr, dfu-util) are installed with `sudo apt install` in a terminal. Linux x86_64 for
 now; the versions are those the SDK is tested with (src/common/tools.ts).
 
+
+The application is called nornForge at run time too (productName, and desktopName
+nornforge.desktop: the Wayland app id the dock matches to the menu entry; before, it was
+Blueprint's "CDT Cloud Blueprint" and the dock showed a generic icon). Electron's own
+data is under ~/.config/nornForge; nornForge's settings and projects stay in ~/.nornforge.
+
+Run from an AppImage (and the .deb not installed), nornForge puts itself in the
+application menu at start: ~/.local/share/applications/nornforge.desktop pointing at the
+AppImage where it is, and its icon in seven sizes under ~/.local/share/icons/hicolor. The
+entry is rewritten when the AppImage moves; one the user wrote (without
+X-nornForge-AppImage=true) is left alone. To take it out, delete those files.
 ## Trying the generator without the IDE
 
     cd theia-extensions/nornforge
