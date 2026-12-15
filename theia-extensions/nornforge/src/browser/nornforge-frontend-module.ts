@@ -21,6 +21,7 @@ import { AboutDialog } from '@theia/core/lib/browser/about-dialog';
 import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting-started-widget';
 import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
+import { NornForgeMemory, NornForgeMemoryWidget } from './nornforge-memory';
 import { NornForgeRunContribution, NornForgeToolbarStatus, nornForgeToolbarDefaults } from './nornforge-toolbar';
 import { NORNFORGE_SERVICE_PATH, NornForgeService } from '../common/protocol';
 import { NornForgeContribution } from './nornforge-contribution';
@@ -56,6 +57,14 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(FrontendApplicationContribution).toService(NornForgeFonts);
 
     bind(NornForgeRunner).toSelf().inSingletonScope();
+    bind(NornForgeMemoryWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: NornForgeMemoryWidget.ID,
+        createWidget: () => ctx.container.get<NornForgeMemoryWidget>(NornForgeMemoryWidget)
+    })).inSingletonScope();
+    bind(NornForgeMemory).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NornForgeMemory);
+    bind(CommandContribution).toService(NornForgeMemory);
     bind(FrontendApplicationContribution).toService(NornForgeRunner);
     bind(NornForgeRunContribution).toSelf().inSingletonScope();
     bind(CommandContribution).toService(NornForgeRunContribution);

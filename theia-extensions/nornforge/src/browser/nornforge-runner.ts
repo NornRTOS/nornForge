@@ -71,6 +71,9 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     protected readonly onDidChangeEmitter = new Emitter<void>();
     readonly onDidChange = this.onDidChangeEmitter.event;
+    /** A project was built (make, without DEBUG): its memory report is new. */
+    protected readonly onDidBuildEmitter = new Emitter<ProjectInfo>();
+    readonly onDidBuild = this.onDidBuildEmitter.event;
 
     protected projects: ProjectInfo[] = [];
     /** The newest release the source has, for "a newer one is there". */
@@ -347,6 +350,9 @@ export class NornForgeRunner implements FrontendApplicationContribution {
         }
         const ok = await this.make(p, 'build', ['make']);
         this.service.updateCompileDatabase(p.folder).catch(() => undefined);     // the editor's index follows the build
+        if (ok) {
+            this.onDidBuildEmitter.fire(p);
+        }
         return ok;
     }
 
@@ -357,7 +363,12 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     async buildAndUpload(): Promise<boolean> {
         const p = await this.needProject();
-        return !!p && await this.make(p, 'build and upload', ['make', this.uploadCommand(p)], true);
+        if (!p) {
+            return false;
+        }
+        const ok = await this.make(p, 'build and upload', ['make', this.uploadCommand(p)], true);
+        this.onDidBuildEmitter.fire(p);           // built also when the upload failed; the report says when it was linked
+        return ok;
     }
 
     /** Build for the debugger (make DEBUG=1), then the emulator with its GDB stub and the

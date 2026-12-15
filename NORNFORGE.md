@@ -97,6 +97,26 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## Memory after a build
+
+After every build from the toolbar the status bar has `RAM n % · flash n %` (red when a
+region is 90 % full); clicking it, or nornForge: Memory Report of the Last Build, opens
+the Memory panel. The figures come from the build itself, without a toolchain:
+
+- the regions are the linker script's, from the link map's Memory Configuration (the
+  SDK links every board with `-Map`), filled from the ELF file's sections as `size`
+  counts them: where a section runs, and a section with contents that is stored
+  elsewhere (`.data`) also where it is stored;
+- the ESP32's `irom` and `drom` are windows of the cache onto the image: the flash
+  total is the image (`flash`, plus what the boot loader copies to IRAM and DRAM);
+- per part of the program (kernel, HAL, port, each module, vendor libraries, your
+  code, the C library) from the link map's input sections, object file by object file;
+- the largest symbols in RAM and flash, and the task stacks (`rtos_stack_<fn>` of
+  RTOS_TASK and the modules' own), from the ELF's symbol table.
+
+The totals equal `avr-size --format=avr` on the AVR boards and text+data / data+bss of
+`arm-none-eabi-size` on the Cortex-M boards; the parts add up to the totals.
+
 ## The SDK's examples as projects
 
 nornForge: Open an Example as a Project... (File > New, and the welcome page) lists the

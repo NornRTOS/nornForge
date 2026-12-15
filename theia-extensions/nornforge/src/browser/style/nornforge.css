@@ -60,3 +60,22 @@
 }
 .nornforge-pair { display: flex; gap: 6px; }
 .nornforge-pair input[type='text'], .nornforge-pair input[type='password'] { flex: 1; }
+
+/* The memory report */
+.nornforge-memory { overflow: auto; }
+.nf-memory, .nf-memory-empty { padding: 8px 14px; font-size: var(--theia-ui-font-size1); }
+.nf-memory-head { margin-bottom: 8px; }
+.nf-memory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.nf-memory-grid > section { min-width: 0; overflow-x: auto; }
+.nf-memory h4 { margin: 10px 0 4px; font-family: var(--nornforge-heading-font, inherit); font-weight: 600; letter-spacing: 0.04em; }
+.nf-memory table { border-collapse: collapse; width: 100%; }
+.nf-memory td, .nf-memory th { padding: 2px 6px; border-bottom: 1px solid var(--theia-panel-border); text-align: left; white-space: nowrap; }
+.nf-memory td code { font-size: 0.95em; }
+.nf-memory .nf-num { text-align: right; font-variant-numeric: tabular-nums; }
+.nf-memory .nf-note { opacity: 0.75; margin: 4px 0; white-space: normal; }
+.nf-barcell { width: 30%; min-width: 80px; }
+.nf-bar { height: 8px; border-radius: 4px; background: var(--theia-input-background); overflow: hidden; }
+.nf-bar > div { height: 100%; background: var(--theia-progressBar-background); }
+.nf-bar.high > div { background: var(--theia-editorWarning-foreground); }
+.nf-bar.full > div { background: var(--theia-editorError-foreground); }
+.theia-statusBar .nf-memory-full { color: var(--theia-editorError-foreground); }

@@ -31,6 +31,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { generateProject } from '../common/generator';
 import { ExampleInfo, ExampleProject } from '../common/examples';
+import { MemoryReport } from '../common/memory';
+import { memoryReport } from './memory-report';
 import { ProjectSettings, SettingsPlan } from '../common/project-settings';
 import { createFromExample, listExamples } from './sdk-examples';
 import { applyProjectSettings, discardProjectSettings, planProjectSettings, readProjectSettings, recordNewProject } from './project-settings';
@@ -219,6 +221,10 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         const sdk = await this.projectSdkInfo(dir);
         await applyProjectSettings(dir, sdk.path, this.sameProject(dir, options), keep);
         await writeCompileDatabase(dir, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
+    }
+
+    memoryReport(folder: string): Promise<MemoryReport | undefined> {
+        return memoryReport(FileUri.fsPath(new URI(folder)));
     }
 
     async listExamples(): Promise<{ sdk: SdkInfo, examples: ExampleInfo[] }> {

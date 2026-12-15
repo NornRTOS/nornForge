@@ -14,6 +14,7 @@
 
 import { ProjectOptions, SdkInfo } from './model';
 import { ExampleInfo, ExampleProject } from './examples';
+import { MemoryReport } from './memory';
 import { ProjectSettings, SettingsPlan } from './project-settings';
 import { ToolState } from './tools';
 
@@ -98,6 +99,8 @@ export interface NornForgeService {
     /** Writes the new settings, except the files named in keep; src/ is never written. */
     applyProjectSettings(folder: string, options: ProjectOptions, keep: string[]): Promise<void>;
     discardProjectSettings(folder: string): Promise<void>;
+    /** The memory report of a project's last build (build/<image>.elf and .map), if it is built. */
+    memoryReport(folder: string): Promise<MemoryReport | undefined>;
     /** The examples of the installed SDK (examples/*). */
     listExamples(): Promise<{ sdk: SdkInfo, examples: ExampleInfo[] }>;
     /** Copies an example to <location>/<name> as a project for the board. */
