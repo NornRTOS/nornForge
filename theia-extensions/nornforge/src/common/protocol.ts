@@ -29,6 +29,17 @@ export interface CreatedProject {
     mainFile: string;
 }
 
+/** What the debugger's task list needs of a project and its SDK. */
+export interface KernelNames {
+    tasks: { [id: number]: string };
+    waits: { [kind: number]: string };
+    /** nornCore's constants (kernel/rtos_kernel.h, rtos.h), with the values of v0.98 where the SDK has none. */
+    suspended: number;
+    timed: number;
+    fill: number;
+    terminated: number;
+}
+
 export interface TraceConversion {
     /** URI of the .ftrace (Linux's ftrace text, which Trace Compass's kernel analyses read). */
     ftrace: string;
@@ -114,6 +125,8 @@ export interface NornForgeService {
     /** A file with a dump of nornCore's trace recorder (NTRACE) turned into ftrace text
         beside it, for Trace Compass; the last whole dump when there are several. */
     convertTrace(file: string): Promise<TraceConversion>;
+    /** Names for the debugger's task list: the project's tasks (src/), the SDK's wait kinds. */
+    kernelNames(folder: string): Promise<KernelNames>;
     /** The Trace Compass server nornForge installs (a tool), and whether it is there. */
     traceServer(): Promise<{ installed: boolean, path: string }>;
     /** nornForge's MCP server (~/.nornforge/nornforge-mcp.js), as a program to start. */

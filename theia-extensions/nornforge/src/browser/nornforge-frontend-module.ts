@@ -23,6 +23,7 @@ import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
 import { NornForgeMemory, NornForgeMemoryWidget } from './nornforge-memory';
 import { NornForgeTrace } from './nornforge-trace';
+import { NornForgeTasks, NornForgeTasksWidget } from './nornforge-tasks';
 import { NornForgeAi, NornRtosChatAgent } from './nornforge-ai';
 import { Agent } from '@theia/ai-core/lib/common';
 import { ChatAgent } from '@theia/ai-chat/lib/common';
@@ -91,6 +92,14 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(NornForgeAi).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeAi);
     bind(CommandContribution).toService(NornForgeAi);
+    bind(NornForgeTasksWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: NornForgeTasksWidget.ID,
+        createWidget: () => ctx.container.get<NornForgeTasksWidget>(NornForgeTasksWidget)
+    })).inSingletonScope();
+    bind(NornForgeTasks).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NornForgeTasks);
+    bind(CommandContribution).toService(NornForgeTasks);
     bind(NornForgeTrace).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeTrace);
     bind(CommandContribution).toService(NornForgeTrace);

@@ -52,7 +52,7 @@ import {
 import { TOOLS, ToolState, toolsFor } from '../common/tools';
 import { boardInfo } from '../common/model';
 import { HIDDEN_BOARDS, ProjectOptions, SdkInfo, validate } from '../common/model';
-import { CreatedProject, MonitorLaunch, NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
+import { CreatedProject, KernelNames, MonitorLaunch, NornForgeService, ProjectInfo, SerialPortInfo } from '../common/protocol';
 import { SERIAL_MONITOR_SCRIPT } from './serial-monitor-script';
 
 export const SDK_URL_DEFAULT = 'https://github.com/NornRTOS/nornRTOS.git';
@@ -251,6 +251,24 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         return {
             ftrace: FileUri.create(ftrace).toString(), dumps: dumps.length, whole: dump.whole, kept: dump.kept, events: dump.events,
             spanMs: spanMs(dump)
+        };
+    }
+
+    async kernelNames(folder: string): Promise<KernelNames> {
+        const dir = FileUri.fsPath(new URI(folder));
+        const { sdk } = await projectSdk(dir);
+        const root = sdk ? this.expand(sdk) : undefined;
+        const names = await traceNames(dir, root);
+        const kernel = root ? await fs.readFile(path.join(root, 'modules', 'nornCore', 'kernel', 'rtos_kernel.h'), 'utf8').catch(() => '') : '';
+        const constant = (name: string, fallback: number) => {
+            const m = new RegExp(`^#define\\s+${name}\\s+(0x[0-9a-fA-F]+|\\d+)u?\\b`, 'm').exec(kernel);
+            return m ? Number(m[1]) : fallback;
+        };
+        const terminated = [...names.waits].find(([, n]) => n === 'terminated')?.[0] ?? 12;
+        return {
+            tasks: Object.fromEntries(names.tasks), waits: Object.fromEntries(names.waits),
+            suspended: constant('RTOS_TF_SUSPENDED', 0x40), timed: constant('RTOS_TF_IN_TIMED_LIST', 0x02),
+            fill: constant('RTOS_STACK_FILL', 0xa5), terminated
         };
     }
 

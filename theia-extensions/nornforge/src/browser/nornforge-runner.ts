@@ -397,7 +397,10 @@ export class NornForgeRunner implements FrontendApplicationContribution {
             this.messages.info(`The ${boardInfo(p.board).label} has no emulator of its own: ${p.name} runs in QEMU as ${standIn.label}. `
                 + 'The kernel and your code are there; the USB console, Wi-Fi and the PIO are not (the console is a UART in QEMU).');
         }
-        if (!(await this.make(p, 'build for the debugger', [`make DEBUG=1${standIn ? ` BOARD=${standIn.board}` : ''}`]))) {
+        // avr-gdb (the distribution's 15.0) stops at an internal error on every array of
+        // avr-gcc 7.3's default debug information; with DWARF 4 named it reads them.
+        const dwarf = boardInfo(p.board).arch === 'avr' ? ' EXTRA_CFLAGS=-gdwarf-4' : '';
+        if (!(await this.make(p, 'build for the debugger', [`make DEBUG=1${standIn ? ` BOARD=${standIn.board}` : ''}${dwarf}`]))) {
             if (standIn) {
                 this.messages.warn(`${p.name} did not build for ${standIn.board}: a module of the board alone (nornWIFI) cannot run there. Debugging on the board comes later.`);
             }

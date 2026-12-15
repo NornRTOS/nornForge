@@ -248,6 +248,23 @@ own for the board chosen:
 An example that needs a module the release names but has not published (nornSerialize
 in v0.98.1: device, store, wifi_http) is shown and greyed out.
 
+## The tasks in the debugger
+
+When a debug session stops (the toolbar's Debug, any board), the **nornRTOS Tasks**
+panel opens beside the Debug Console (also: nornForge: nornRTOS Tasks (debugger)). It
+reads nornCore's task table through the debug adapter, field by field (the adapter
+shows a struct as "{...}"): `rtos_tcbAry[i]`'s function, priority and effective
+priority, flags, wait kind, wake-up tick, run time, overruns and stack; the running task
+from `rtos_pCurrent` (or `rtos_kernel_pCurrentOf[core]` with SMP), the ready ones from
+`rtos_kernel_sched.ready`, as rtos_getTaskInfo decides a state. The stack's free bytes
+are counted in the fill pattern with the adapter's memory reads. Task names come from
+`src/`, wait kinds and the kernel's flag values and fill byte from the project's SDK.
+While the target runs, the list is the last stop's.
+
+AVR: the distribution's avr-gdb (15.0) stops at an internal error on every array of
+avr-gcc 7.3's default debug information; the IDE's debug build passes
+`EXTRA_CFLAGS=-gdwarf-4` for the AVR boards, with which it reads them.
+
 ## Changing a project afterwards: Project Settings
 
 nornForge: Project Settings... (also File > Preferences) opens the guide again on the
