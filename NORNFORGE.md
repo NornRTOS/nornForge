@@ -3,7 +3,7 @@
 nornForge is the IDE for nornRTOS. It is built on CDT Cloud Blueprint (Eclipse Theia), and
 this repository is a clone of it with one extension added, `theia-extensions/nornforge`.
 The upstream repository is the git remote `upstream`; everything else in the tree is
-Blueprint's, and its own README.md describes how to build and package it.
+Blueprint's. README.md's last part, Developing nornForge, describes how to build and package it.
 
 ## What the extension adds
 

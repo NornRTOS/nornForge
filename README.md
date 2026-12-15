@@ -1,218 +1,140 @@
-<br/>
-<div id="cdt-cloud-logo" align="center">
-    <br />
-    <img src="resources/CDTCloudBlueprintLogo.svg" alt="CDT Cloud Blueprint Logo"/>
-    <h3>CDT Cloud Blueprint</h3>
+<div align="center">
+  <img src="applications/electron/resources/icons/512x512.png" alt="nornForge" width="128"/>
+  <h1>nornForge</h1>
+  <p>The IDE for <a href="https://github.com/NornRTOS/nornRTOS">nornRTOS</a>: from an empty folder to tasks running on your board.</p>
 </div>
 
-<div id="badges" align="center">
+nornForge is a desktop IDE for writing nornRTOS applications on microcontrollers. It sets up
+the compilers, writes a working project for your board, builds and uploads it, and shows
+what the kernel is doing while it runs. It is built on Eclipse Theia, so the editor,
+terminal and Git support will feel familiar if you have used VS Code.
 
-CDT Cloud Blueprint is a template for building custom web-based C/C++ tools. It is made up of existing open source components and can be easily downloaded and installed on all major operating system platforms.
+## What you get
 
-</div>
+**A project that builds the first time.** File > New > New nornRTOS Project asks for a
+board, the kernel settings you care about, the modules (shell, storage, JSON/CBOR,
+networking, Wi-Fi, HTTP) and your tasks, then writes a project with a commented `main.c`
+that builds and runs as it is. The SDK's examples can be opened as projects too.
 
-[Visit the CDT Cloud website for more information](https://www.eclipse.org/cdt-cloud/).
+**The tools come with it.** The compilers, upload tools, emulators and debuggers a board
+needs are downloaded the first time you use that board. Each project is pinned to a
+nornRTOS release and keeps it until you move it, so a project you open next year still
+builds.
+
+**Build, upload, monitor.** Build, Upload and the Serial Monitor sit in the toolbar. The
+serial monitor has timestamps and line mode, can log to a file, and lets go of the port
+during an upload. A plotter draws the numbers your board prints.
+
+**See the kernel at work.**
+- *nornRTOS Live* lists the tasks on the running board with CPU load and stack margin.
+- *Memory* shows RAM and flash use after every build: per region, per module, per task stack.
+- *Traces*: the kernel's trace dump opens in Trace Compass as a timeline of task
+  states, CPU use and wake-up latency.
+- *Debugging* in an emulator (QEMU, simavr) with breakpoints, variables and a task list
+  read from the kernel.
+
+**AI that knows nornRTOS (optional).** An `@nornRTOS` chat agent that reads your project
+and the nornRTOS API documentation. Off until you add a key for Claude, OpenAI or Mistral.
+
+## Boards
+
+| Board | CPU |
+|---|---|
+| ESP32 (DevKit, WROOM-32) | Xtensa LX6, 2 cores, 240 MHz |
+| ESP32-S3 | Xtensa LX7, 2 cores, 240 MHz |
+| Raspberry Pi Pico 2 W | RP2350, Cortex-M33, 2 cores, 150 MHz |
+| WeAct Black Pill F401 | STM32F401, Cortex-M4F, 84 MHz |
+| Arduino Mega 2560 | ATmega2560, 8 bit, 16 MHz |
+| Arduino UNO | ATmega328P, 8 bit, 16 MHz |
+
+A board appears in nornForge when the nornRTOS release has it.
+
+## Install
+
+nornForge runs on Linux (x86_64) today. Windows and macOS builds are in progress.
+
+Download the AppImage or the .deb from the
+[releases page](https://github.com/NornRTOS/nornForge/releases).
+
+- **AppImage:** make it executable and run it. It adds itself to the application menu.
+- **.deb:** `sudo apt install ./nornForge_<version>_amd64.deb`
+
+A few things come from your distribution rather than from nornForge. nornForge tells you
+when one is missing, and offers to install it:
+
+    sudo apt install make clangd python3-venv                     all boards
+    sudo apt install gcc-avr binutils-avr avr-libc avrdude simavr gdb-avr      Arduino boards
+    sudo apt install dfu-util qemu-system-arm                     Black Pill, Cortex-M debugging
+
+Your projects go in `~/Documents/nornForge` by default, and nornForge keeps its tools and
+nornRTOS releases in `~/.nornforge`.
 
 ## License
 
-- [Eclipse Public License 2.0](LICENSE)
-- [一 (Secondary) GNU General Public License, version 2 with the GNU Classpath Exception](LICENSE)
+nornForge's own code (`theia-extensions/nornforge`) is Apache-2.0, © Tenforward AB. It
+carries the Inter, Cinzel and JetBrains Mono typefaces under the SIL Open Font License
+1.1. The rest of the tree comes from Eclipse CDT Cloud Blueprint and keeps its license,
+EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 ([LICENSE](LICENSE)).
 
-## What is this?
+## Developing nornForge
 
-CDT Cloud Blueprint is a template for building custom web-based C/C++ tools. It is made up of existing open source components and can be easily downloaded and installed on all major operating system platforms.
-
-CDT Cloud Blueprint also serves as a **template** for building desktop-based products based on the Eclipse Theia platform, as well as to showcase Eclipse Theia capabilities combined with C/C++ tools. It is made up of a subset of existing Eclipse Theia features and extensions. [Documentation is available](https://theia-ide.org/docs/composing_applications/) to help you customize and build your own web-based C/C++ product based on Eclipse Theia.
-
-## What is it not?
-
-CDT Cloud Blueprint is ***not*** **a production-ready product**. Therefore, it is also not meant to be a replacement for Visual Studio Code or any other IDE.
-
-## Current state
-
-CDT Cloud Blueprint is in an early alpha state and undergoing active development.
-See [this milestone for release 1.0](https://github.com/eclipse-cdt-cloud/cdt-cloud-blueprint/milestone/1).
-
-## Development
-
-CDT Cloud Blueprint is based on the [Eclipse Theia IDE](https://github.com/eclipse-theia/theia-ide).
+nornForge is a clone of [CDT Cloud Blueprint](https://github.com/eclipse-cdt-cloud/cdt-cloud-blueprint)
+(Eclipse Theia 1.66) with one extension added. Almost everything nornForge-specific lives in
+`theia-extensions/nornforge`; the rest is Blueprint's, mostly unchanged, so it can be merged
+from upstream.
 
 ### Requirements
 
-Please check Theia's [prerequisites](https://github.com/eclipse-theia/theia/blob/master/doc/Developing.md#prerequisites), and keep node versions aligned between CDT Cloud Blueprint and that of the referenced Theia version.
+- Node.js 22 and Yarn 1
+- For the native modules (Debian/Ubuntu): `sudo apt install build-essential libxkbfile-dev libsecret-1-dev`
+- Theia's [prerequisites](https://github.com/eclipse-theia/theia/blob/master/doc/Developing.md#prerequisites) for other systems
 
-### Documentation
+### Build and run
 
-Documentation on how to package Theia as a Desktop Product may be found [here](https://theia-ide.org/docs/blueprint_documentation/)
+    yarn                       dependencies
+    yarn build:extensions      the extensions, nornforge among them
+    yarn download:plugins      once: the VS Code extensions (clangd, the debug adapter...)
 
-### Repository Structure
+    yarn electron build        the desktop app
+    yarn electron start
 
-- Root level configures mono-repo build with lerna
-- `applications` groups the different app targets
-  - `browser` contains a browser based version of Eclipse Theia Blueprint that may be packaged as a Docker image
-  - `electron` contains the Electron app to package, packaging configuration, and E2E tests for the Electron target.
-- `theia-extensions` groups the various custom theia extensions for Blueprint
-  - `product` contains a Theia extension contributing the product branding (about dialogue and welcome page).
-  - `updater` contains a Theia extension contributing the update mechanism and corresponding UI elements (based on the Electron updater).
-  - `launcher` contains a Theia extension contributing, for AppImage applications, the option to create a script that allows to start blueprint from the command line by calling the 'theia' command.
+    yarn browser build         or the same IDE in a browser
+    yarn browser start         http://localhost:3000
 
-### Build
+After a change in the extension: `yarn build` in `theia-extensions/nornforge`, then
+`yarn electron build` (or `yarn browser build`), and reload the window.
 
-This repository contains three application variants: browser, Docker and Electron.
-Below are instructions for building each variant.
+### Packages
 
-#### Preparing the workspace
+    yarn package:applications  AppImage and .deb in applications/electron/dist
 
-First, download the necessary dependencies, VS Code extensions, and tracecompass-server.
-This step is not necessary when building the [Docker image](#docker-application).
+Windows and macOS packages must be built on those systems (the native modules are compiled
+per OS). The GitHub Actions workflow `.github/workflows/build.yml` builds all of them on
+every push to `main`; the packages are the run's artifacts. The macOS package is signed and
+notarized when the repository has the signing secrets, listed in [NORNFORGE.md](NORNFORGE.md).
 
-```sh
-yarn setup
-```
+### Where things are
 
-The `setup` script runs these scripts, which can also be executed individually:
+    theia-extensions/nornforge/src/common/    the model: boards, kernel options, tools, formats
+    theia-extensions/nornforge/src/node/      the backend: SDK releases, project writer, tool
+                                              installer, memory report, trace converter, MCP server
+    theia-extensions/nornforge/src/browser/   the frontend: the guide, toolbar, panels, AI agent
+    theia-extensions/product/                 branding: about dialog, welcome page
+    applications/electron/                    the desktop app and its packaging (electron-builder.yml)
 
-```sh
-yarn
-yarn build:extensions
-yarn download:plugins
-yarn tracecompass-server:download
-```
+[NORNFORGE.md](NORNFORGE.md) describes each feature in detail: how it works, the files it
+writes and the decisions behind it. Read the part for the feature you are changing first.
 
-Note: Downloading plugins and tracecompass-server is optional but recommended for full functionality.
+### Testing without hardware
 
-In the [Docker-based development](#docker-based-development) environment, this step is automated.
+- `make sim` in a project runs it in QEMU (ESP32, Cortex-M) or simavr (AVR).
+- The project generator runs without the IDE:
+  `cd theia-extensions/nornforge && yarn generate esp32 <sdk> /tmp/myapp`.
+- `NORNFORGE_SDK_DIR=<tree>` makes a nornRTOS tree of your own the IDE's SDK instead of the
+  releases; `NORNFORGE_SDK_AUTO_UPDATE=0` stops the look for a new release at start-up.
 
-#### Electron application
+### Reporting problems
 
-The Electron application is the main product of CDT Cloud Blueprint.
-
-##### Build Electron application
-
-```sh
-yarn electron build
-```
-
-##### Start Electron application
-
-```sh
-yarn electron start
-```
-
-##### Package Electron application
-
-Packaging the Electron application produces an installer or standalone executable for the current platform.
-
-```sh
-yarn package:applications
-# or (if the trace-compass server was already downloaded)
-yarn electron package
-```
-
-The packaged application is located in `applications/electron/dist`.
-
-##### Create a preview Electron application
-
-Generate a preview of the Electron application directory without packaging, useful for directory layout debugging.
-
-```sh
-yarn package:applications:preview
-# or (if the trace-compass server was already downloaded)
-yarn electron package:preview
-```
-
-Locate the preview in `applications/electron/dist`.
-
-#### Browser application
-
-A variant of CDT Cloud Blueprint that runs in the browser.
-
-##### Build browser application
-
-```sh
-yarn browser build
-```
-
-##### Start browser application
-
-```sh
-yarn browser start
-```
-
-The application will be available at <http://localhost:3000/>
-
-#### Docker application
-
-The browser variant of the application packaged in a reproducible environment with all the required dependencies and tools.
-Ideal for testing the application without setting up any prerequisites or for cloud use cases.
-
-##### Build Docker image
-
-```sh
-docker build -t cdt-cloud-blueprint:latest .
-```
-
-##### Start Docker image
-
-```sh
-docker run -it -p 0.0.0.0:3000:3000 -e THEIACLOUD_SESSION_URL=http://localhost:3000/ cdt-cloud-blueprint:latest
-```
-
-The application will be available at <http://localhost:3000/>
-
-#### Build all applications
-
-Transpile the sources and build all three applications (browser, Docker and Electron) with one script.
-Useful for preparing all three variants for testing.
-Note that the build process may be time-consuming.
-
-For development and casual testing of Blueprint, build CDT Cloud Blueprint in "dev" mode.
-This permits building Blueprint on systems with less resources, like a Raspberry Pi.
-Note that minification is turned off then.
-
-```sh
-yarn build:dev
-```
-
-For production Blueprint applications use:
-
-```sh
-yarn build
-```
-
-### Docker-based development
-
-1. Install the [Remote Dev extension pack](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.vscode-remote-extensionpack) in VS Code
-2. Open this repository in VS Code
-3. Confirm to open this folder in the remote container when prompted.
-4. Once VS Code is opened in the container and the `Configuring Dev Container` task is finished, run `yarn browser start` in the container's terminal to start the CDT Cloud Blueprint backend.
-5. Access CDT Cloud Blueprint at 127.0.0.1:3000 from the host.
-
-Make changes to the source code and rebuild with `yarn build:extensions && yarn browser build` or run `yarn watch` beforehand.
-After a browser refresh, the changes should take effect.
-
-### Running E2E Tests
-
-The E2E tests basic UI tests of the actual application.
-This is done based on the preview of the packaged application.
-
-```sh
-yarn electron package:preview
-yarn electron test
-```
-
-### Workspace and example files
-
-- To use the trace view, download and start the [TraceCompassServer](https://download.eclipse.org/tracecompass.incubator/trace-server/rcp/)
-- Example traces can be found here: [TraceCompassTutorialTraces](https://github.com/tuxology/tracevizlab/blob/master/labs/TraceCompassTutorialTraces.tgz)
-- An example workspace including a trace can be found [here](https://github.com/eclipsesource/cdtcloud-alpha/tree/master/example/workspace)
-- Clangd contexts also provides an example workspace, see [here](https://github.com/eclipse-cdt-cloud/clangd-contexts/tree/main/examples/clangd-workspace).
-
-### Troubleshooting
-
-- [_"Don't expect that you can build app for all platforms on one platform."_](https://www.electron.build/multi-platform-build)
-
-### Reporting Feature Requests and Bugs
-
-The features in CDT Cloud Blueprint are based on Theia and the included extensions/plugins. For bugs in Theia please consider opening an issue in the [Theia project on Github](https://github.com/eclipse-theia/theia/issues/new/choose).
-CDT Cloud Blueprint only packages existing functionality into a product and installers for the product. If you believe there is a mistake in packaging, something needs to be added to the packaging or the installers do not work properly, please [open an issue on Github](https://github.com/eclipse-cdt-cloud/cdt-cloud-blueprint/issues/new/choose) to let us know.
+Open an issue at [NornRTOS/nornForge](https://github.com/NornRTOS/nornForge/issues) with
+your OS, the board and what you saw. For problems in nornRTOS itself, use the
+[nornRTOS issues](https://github.com/NornRTOS/nornRTOS/issues).
