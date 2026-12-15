@@ -285,6 +285,15 @@ tasks are the guide's defaults); a file that is what the guide writes for those 
 counts as untouched. Fewer task slots than before is warned about: `src/main.c` may start
 a task at a priority that is gone.
 
+## Serial ports
+
+The port (status bar, toolbar) is chosen per project and kept in
+`~/.nornforge/nornforge-state.json` (`nornforge.ports`); "the board's default" is what
+the SDK uses for the board. Per project, because the Black Pill's upload sends the port
+it is given a 1200 baud open that restarts a nornRTOS board into DFU: another board's
+port must not get it. A Black Pill in its ROM's DFU mode, or without a nornRTOS image,
+has no serial port at all; its upload finds it in DFU by itself.
+
 ## Debugging in the emulator
 
 The toolbar's Debug button builds the project for the debugger (`make DEBUG=1`: -Og -g3

@@ -50,7 +50,9 @@ export namespace NornForgeRunCommands {
 
 /** The console of every nornRTOS board (hal/uart.h, UART_BAUD_DEFAULT). */
 
-const PORT_KEY = 'nornforge.port';
+/** The serial port chosen per project (its folder's URI): a port of one board must not be
+    used for another's upload (the Black Pill's restarts the port it is given into DFU). */
+const PORTS_KEY = 'nornforge.ports';
 const PROJECT_KEY = 'nornforge.project';
 const OPEN_KEY = 'nornforge.openAfterReload';
 const CLANGD_KEY = 'nornforge.clangdNoticeOff';
@@ -85,8 +87,16 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     protected latest = '';
     protected chosenProject = '';
     /** '' is the SDK's default port for the board. */
-    protected portPath = '';
-    protected portLabel = '';
+    protected ports: { [folder: string]: { path: string, label: string } } = {};
+
+    /** The port chosen for the current project; '' for the board's default. */
+    protected get portPath(): string {
+        return (this.project && this.ports[this.project.folder]?.path) || '';
+    }
+
+    protected get portLabel(): string {
+        return (this.project && this.ports[this.project.folder]?.label) || '';
+    }
     protected monitor: { widget: TerminalWidget, port: string } | undefined;
     protected sharedProject: string | undefined;
     protected readonly exits = new Map<number, number | undefined>();
@@ -99,9 +109,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     protected async start(): Promise<void> {
         this.chosenProject = await this.storage.getData<string>(PROJECT_KEY, '');
-        const port = await this.service.getUserState<{ path: string, label: string }>(PORT_KEY, { path: '', label: '' });
-        this.portPath = port.path;
-        this.portLabel = port.label;
+        this.ports = await this.service.getUserState<{ [folder: string]: { path: string, label: string } }>(PORTS_KEY, {});
         this.taskWatcher.onTaskExit(e => {
             const waiter = this.exitWaiters.get(e.taskId);
             if (waiter) {
@@ -250,7 +258,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
 
     get portTooltip(): string {
         return this.portPath
-            ? `Serial port: ${this.portPath}. Click to choose another.`
+            ? `Serial port of ${this.project?.name ?? 'the project'}: ${this.portPath}. Click to choose another.`
             : 'Serial port: the SDK\'s default for the board. Click to choose one.';
     }
 
@@ -327,6 +335,10 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     }
 
     async selectPort(): Promise<void> {
+        const project = await this.needProject();        // the port is the project's own
+        if (!project) {
+            return;
+        }
         const ports = await this.service.listSerialPorts();
         const auto: QuickPickItem = { label: 'The board\'s default', description: 'what the SDK uses for the board', id: '' };
         const items: QuickPickItem[] = [auto, ...ports.map(p => ({
@@ -337,7 +349,7 @@ export class NornForgeRunner implements FrontendApplicationContribution {
             this.messages.info(`No serial port found. ${hint}`);       // a USB board that runs no nornRTOS console
         }
         const pick = await this.quickPick.show(items, {
-            placeholder: ports.length === 0 ? 'No serial port found: is the board connected?' : 'The serial port for upload and the monitor'
+            placeholder: ports.length === 0 ? 'No serial port found: is the board connected?' : `The serial port of ${project.name} (upload and monitor)`
         });
         if (pick) {
             this.setPort(pick.id ?? '', pick.id ? pick.label : '');
@@ -345,9 +357,16 @@ export class NornForgeRunner implements FrontendApplicationContribution {
     }
 
     protected setPort(path: string, label: string): void {
-        this.portPath = path;
-        this.portLabel = label;
-        this.service.setUserState(PORT_KEY, { path, label });
+        const p = this.project;
+        if (!p) {
+            return;
+        }
+        if (path) {
+            this.ports[p.folder] = { path, label };
+        } else {
+            delete this.ports[p.folder];
+        }
+        this.service.setUserState(PORTS_KEY, this.ports);
         this.changed();
     }
 
