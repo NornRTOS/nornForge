@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="applications/electron/resources/icons/512x512.png" alt="nornForge" width="128"/>
-  <h1>nornForge</h1>
+  <img src="theia-extensions/nornforge/src/browser/branding/logo-wide.png" alt="nornForge" width="600"/>
   <p>The IDE for <a href="https://github.com/NornRTOS/nornRTOS">nornRTOS</a>: from an empty folder to tasks running on your board.</p>
 </div>
 
