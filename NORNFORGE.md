@@ -97,6 +97,46 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## Traces in Trace Compass
+
+nornCore's trace recorder (`hal/trace.h`, RTOS_CFG_TRACE: the application's
+`rtos_traceHook` calls `trace_record`) keeps the last TRACE_DEPTH kernel events, and
+`trace_dump()` prints them on the console in the NTRACE text format:
+
+    NTRACE 1 hz=240000000 now=1834201764 events=1532 kept=128 cores=1
+    T 1833112211 1 2 1 0          time (run time counter, low 32 bits), event, a, b, core
+    ...
+    NTRACE END 128 3021447715     the T lines again, and the sum of all their numbers
+
+Text, because the dump function stays a few `uart_put` calls on every board and a person
+can still read it; the clock in the header, the raw counter and the core give the
+resolution and the SMP timelines a reader needs; the END line says whether it arrived
+whole. (Since nornCore 2a31818, after nornRTOS v0.98.1.)
+
+- The serial monitor saves every dump it receives to `traces/trace-<date>-<time>.ntrace`
+  in the project; nornForge offers to open it (one question at a time).
+- nornForge: Open a nornRTOS Trace... opens a `.ntrace`, or any log with a dump in it
+  (the last whole one).
+- A dump becomes ftrace text beside it (`.ftrace`): switches as `sched_switch`
+  (prev_state S when the task blocked, R when preempted, X when it ended), wake-ups as
+  `sched_wakeup`, task id as pid, priority as prio, core as CPU, the block's kind,
+  timers and panics as `tracing_mark_write`; task names from `src/` (RTOS_TASK,
+  rtos_createTask), wait kinds and panic reasons from the SDK's `rtos.h`. Trace Compass
+  reads it with its Linux kernel analyses: **Thread Status** (a row per task: running,
+  waiting for the CPU, blocked), **Resources Status**, **CPU Usage**, and the latency
+  from wake-up to running.
+- The Trace Compass server (Eclipse's latest build, ~104 MB with its own Java) is a
+  nornForge tool, installed on first use into `~/.nornforge/tools/trace-server-latest`
+  and given to the trace server manager as TRACE_SERVER_PATH. Eclipse publishes no
+  versioned archive, so it is not checked against a sha256.
+
+Found on the way: the server's ftrace reader (December 2026 build) leaves out the
+first ten events of a file, so every `.ftrace` begins with ten lines about the trace;
+the Trace Event (JSON) flame chart analysis does not run in that build at all ("Analysis
+cannot run", even for a minimal trace). The server keeps its workspace in
+`~/.tracecompass-webapp` (Java's user.home, not $HOME). Webviews in the browser
+application need the page opened as `localhost`, not `127.0.0.1`.
+
 ## nornRTOS on the board, live
 
 **nornRTOS Live** (the toolbar's pulse button) shows, for a project with nornSHELL, the

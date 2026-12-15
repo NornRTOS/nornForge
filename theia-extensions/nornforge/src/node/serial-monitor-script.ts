@@ -27,6 +27,10 @@
  * shell's prompt has come back count times (or two seconds have passed). The answer goes
  * to the lines file like everything else.
  *
+ * A dump of nornCore's trace recorder (hal/trace.h: from "NTRACE 1" to "NTRACE END")
+ * is also saved whole to options.traces/trace-<date>-<time>.ntrace, where the IDE turns
+ * it into a timeline.
+ *
  * Every monitor puts its process id in ~/.nornforge/monitors. The IDE pauses them all
  * with SIGUSR1 before it writes to a board (two programs on one port lose bytes to each
  * other, and the upload fails) and lets them go on with SIGUSR2; a new monitor on a port
@@ -53,6 +57,7 @@ let atLineStart = true;                             // of what the terminal show
 let partial = '';                                   // the board's line so far, for the lines file and the log
 let typed = '';                                     // line mode: the line being typed
 const history = [];
+let traceLines = null;                              // a trace dump being received
 let historyAt = 0;
 let fd = -1;
 let input = null;                                   // the port's bytes, read by the event loop: a blocking read would keep the process from ending
@@ -106,6 +111,37 @@ function read() {
     stream.on('error', gone);
     stream.on('end', gone);
     stream.on('close', gone);
+}
+
+/** A trace dump, line by line: saved when its END line comes. */
+function keepTrace(line) {
+    if (!options.traces) {
+        return;
+    }
+    if (/^NTRACE 1 /.test(line)) {
+        traceLines = [line];
+        return;
+    }
+    if (!traceLines) {
+        return;
+    }
+    traceLines.push(line);
+    if (/^NTRACE END /.test(line)) {
+        const d = new Date();
+        const two = n => String(n).padStart(2, '0');
+        const file = path.join(options.traces, 'trace-' + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '-'
+            + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds()) + '.ntrace');
+        try {
+            fs.mkdirSync(options.traces, { recursive: true });
+            fs.writeFileSync(file, traceLines.join('\n') + '\n');
+            note('trace of ' + (traceLines.length - 2) + ' events saved: ' + path.basename(file));
+        } catch (e) {
+            note('the trace could not be saved: ' + e.message);
+        }
+        traceLines = null;
+    } else if (traceLines.length > 70000 || !/^T \d/.test(line)) {
+        traceLines = null;                          // not a dump after all, or a broken one
+    }
 }
 
 function clock() {
@@ -165,6 +201,9 @@ function keepLines(text) {
         return;
     }
     const clean = lines.map(l => l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, ''));
+    for (const l of clean) {
+        keepTrace(l);
+    }
     try {
         let size = 0;
         try { size = fs.statSync(linesFile).size; } catch (e) { /* not there yet */ }

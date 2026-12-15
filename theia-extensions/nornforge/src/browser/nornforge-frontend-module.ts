@@ -22,6 +22,7 @@ import { GettingStartedWidget } from '@theia/getting-started/lib/browser/getting
 import { NornForgeTools } from './nornforge-tools';
 import { NornForgeRunner } from './nornforge-runner';
 import { NornForgeMemory, NornForgeMemoryWidget } from './nornforge-memory';
+import { NornForgeTrace } from './nornforge-trace';
 import { NornForgeAi, NornRtosChatAgent } from './nornforge-ai';
 import { Agent } from '@theia/ai-core/lib/common';
 import { ChatAgent } from '@theia/ai-chat/lib/common';
@@ -90,6 +91,9 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
     bind(NornForgeAi).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeAi);
     bind(CommandContribution).toService(NornForgeAi);
+    bind(NornForgeTrace).toSelf().inSingletonScope();
+    bind(FrontendApplicationContribution).toService(NornForgeTrace);
+    bind(CommandContribution).toService(NornForgeTrace);
     bind(NornForgeMemory).toSelf().inSingletonScope();
     bind(FrontendApplicationContribution).toService(NornForgeMemory);
     bind(CommandContribution).toService(NornForgeMemory);

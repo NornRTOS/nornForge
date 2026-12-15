@@ -31,7 +31,9 @@ export interface ToolSpec {
     sim?: boolean;
     /** Only for the debugger (nornForge: Debug in the Emulator). */
     debug?: boolean;
-    /** download: the archive (Linux x86_64), its sha256, and its size for the progress. */
+    /** download: the archive (Linux x86_64), its sha256, and its size for the progress. A
+        tool whose maker publishes only a "latest" archive has no sha256: it is fetched over
+        https from the maker and not checked. */
     url?: string;
     sha256?: string;
     megabytes?: number;
@@ -80,6 +82,13 @@ export const TOOLS: ToolSpec[] = [
         url: 'https://github.com/espressif/binutils-gdb/releases/download/esp-gdb-v17.1_20260402/xtensa-esp-elf-gdb-17.1_20260402-x86_64-linux-gnu.tar.gz',
         sha256: '73bc6c4e50b06dceb60e94b53aded61b7769be3cf563572269d9c8d643db8e95', megabytes: 41,
         check: 'bin/xtensa-esp32-elf-gdb'
+    },
+    {
+        // Trace Compass's server for the Trace Viewer (nornForge: traces of hal/trace.c).
+        // Eclipse publishes only its latest build; it brings its own Java (JustJ).
+        id: 'trace-server', label: 'Trace Compass server (traces)', version: 'latest', kind: 'download', archs: [],
+        url: 'https://download.eclipse.org/tracecompass.incubator/trace-server/rcp/trace-compass-server-latest-linux.gtk.x86_64.tar.gz',
+        megabytes: 104, check: 'tracecompass-server'
     },
     {
         id: 'avr-gcc', label: 'AVR GCC and avr-libc', version: 'the distribution\'s', kind: 'system', archs: ['avr'],

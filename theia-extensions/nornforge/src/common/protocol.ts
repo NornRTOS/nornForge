@@ -29,6 +29,17 @@ export interface CreatedProject {
     mainFile: string;
 }
 
+export interface TraceConversion {
+    /** URI of the .ftrace (Linux's ftrace text, which Trace Compass's kernel analyses read). */
+    ftrace: string;
+    /** Dumps in the file, whether the one taken arrived whole, its events kept and recorded, its span. */
+    dumps: number;
+    whole: boolean;
+    kept: number;
+    events: number;
+    spanMs: number;
+}
+
 /** A nornRTOS project in the workspace: a folder with an app.mk and a Makefile of nornForge's. */
 export interface ProjectInfo {
     /** URI of the folder. */
@@ -100,6 +111,11 @@ export interface NornForgeService {
     /** Writes the new settings, except the files named in keep; src/ is never written. */
     applyProjectSettings(folder: string, options: ProjectOptions, keep: string[]): Promise<void>;
     discardProjectSettings(folder: string): Promise<void>;
+    /** A file with a dump of nornCore's trace recorder (NTRACE) turned into ftrace text
+        beside it, for Trace Compass; the last whole dump when there are several. */
+    convertTrace(file: string): Promise<TraceConversion>;
+    /** The Trace Compass server nornForge installs (a tool), and whether it is there. */
+    traceServer(): Promise<{ installed: boolean, path: string }>;
     /** nornForge's MCP server (~/.nornforge/nornforge-mcp.js), as a program to start. */
     mcpLaunch(): Promise<{ command: string, args: string[], env: { [key: string]: string } }>;
     /** The memory report of a project's last build (build/<image>.elf and .map), if it is built. */

@@ -101,7 +101,7 @@ export async function installTool(t: ToolSpec): Promise<void> {
         await fs.remove(partial);
         try {
             const sha = await download(t.url!, archive);
-            if (sha !== t.sha256) {
+            if (t.sha256 && sha !== t.sha256) {
                 throw new Error(`${t.label}: the download's sha256 is ${sha}, not ${t.sha256}; nothing was installed`);
             }
             await fs.ensureDir(partial);
@@ -140,6 +140,13 @@ export async function installTool(t: ToolSpec): Promise<void> {
 
 /** ~/.nornforge/tools.mk: the variables of the tools nornForge installed. A tool found in
     the SDK's default place needs no line: the SDK finds it there itself. */
+/** The Trace Compass server's program: the trace server manager starts what
+    TRACE_SERVER_PATH names (set at the backend's start when nornForge installed it). */
+export function traceServerPath(): string {
+    const spec = TOOLS.find(t => t.id === 'trace-server')!;
+    return path.join(toolDir(spec), spec.check);
+}
+
 export async function writeToolsMk(): Promise<void> {
     const lines = [
         '# Written by nornForge: the tools it installed in ~/.nornforge/tools. A nornForge',

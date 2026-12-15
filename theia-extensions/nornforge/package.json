@@ -14,6 +14,7 @@
     "@theia/monaco": "1.66.2",
     "@theia/monaco-editor-core": "1.96.302",
     "@theia/navigator": "1.66.2",
+    "@theia/plugin-ext": "1.66.2",
     "@theia/task": "1.66.2",
     "@theia/terminal": "1.66.2",
     "@theia/toolbar": "1.66.2",

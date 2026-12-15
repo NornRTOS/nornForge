@@ -35,6 +35,9 @@ import { MemoryReport } from '../common/memory';
 import { MonitorOptions } from '../common/monitor';
 import { memoryReport } from './memory-report';
 import { MCP_SERVER_SCRIPT } from './mcp-server-script';
+import { parseNtrace, spanMs, toFtrace, traceNames } from './trace-convert';
+import { TraceConversion } from '../common/protocol';
+import { traceServerPath } from './tool-installer';
 import { ProjectSettings, SettingsPlan } from '../common/project-settings';
 import { createFromExample, listExamples } from './sdk-examples';
 import { applyProjectSettings, discardProjectSettings, planProjectSettings, readProjectSettings, recordNewProject } from './project-settings';
@@ -68,6 +71,7 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
 
     /** At start-up: the newest release, in the background. The IDE does not wait for it. */
     onStart(): void {
+        this.traceServer().catch(() => undefined);      // TRACE_SERVER_PATH, when nornForge installed it
         if (process.env.NORNFORGE_SDK_AUTO_UPDATE !== '0') {
             this.updateSdk().catch(e => console.error('nornForge: SDK update failed', e));
         }
@@ -223,6 +227,40 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         const sdk = await this.projectSdkInfo(dir);
         await applyProjectSettings(dir, sdk.path, this.sameProject(dir, options), keep);
         await writeCompileDatabase(dir, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
+    }
+
+    async convertTrace(file: string): Promise<TraceConversion> {
+        const source = FileUri.fsPath(new URI(file));
+        const dumps = parseNtrace(await fs.readFile(source, 'utf8'));
+        if (dumps.length === 0) {
+            throw new Error(`${path.basename(source)} has no nornRTOS trace (a dump of hal/trace.c begins with "NTRACE 1")`);
+        }
+        const whole = dumps.filter(d => d.whole);
+        const dump = whole.length > 0 ? whole[whole.length - 1] : dumps[dumps.length - 1];
+        // The project: the folder above with an app.mk; its SDK for the names of the kinds.
+        let dir = path.dirname(source);
+        while (dir !== path.dirname(dir) && !(await fs.pathExists(path.join(dir, 'app.mk')))) {
+            dir = path.dirname(dir);
+        }
+        const project = await fs.pathExists(path.join(dir, 'app.mk')) ? dir : path.dirname(source);
+        const { sdk } = await projectSdk(project);
+        const names = await traceNames(project, sdk ? this.expand(sdk) : undefined);
+        const title = `${path.basename(project)} ${path.basename(source, path.extname(source))}`;
+        const ftrace = source.replace(/(\.ntrace|\.log|\.txt)?$/, '.ftrace');
+        await fs.writeFile(ftrace, toFtrace(dump, names, title));
+        return {
+            ftrace: FileUri.create(ftrace).toString(), dumps: dumps.length, whole: dump.whole, kept: dump.kept, events: dump.events,
+            spanMs: spanMs(dump)
+        };
+    }
+
+    async traceServer(): Promise<{ installed: boolean, path: string }> {
+        const p = traceServerPath();
+        const installed = await fs.pathExists(p);
+        if (installed && !process.env.TRACE_SERVER_PATH) {
+            process.env.TRACE_SERVER_PATH = p;          // what the trace server manager starts
+        }
+        return { installed, path: process.env.TRACE_SERVER_PATH || p };
     }
 
     async mcpLaunch(): Promise<{ command: string, args: string[], env: { [key: string]: string } }> {
@@ -472,11 +510,12 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
             }
         }
         const eol = { CR: '\r', LF: '\n', CRLF: '\r\n' }[options.lineEnding] ?? '\r\n';
+        const traces = folder ? path.join(FileUri.fsPath(new URI(folder)), 'traces') : '';
         // The backend's own Node: in the Electron application that is Electron, which runs
         // as Node with ELECTRON_RUN_AS_NODE.
         return {
             shellPath: process.execPath, shellArgs: [script, port, String(options.baud)],
-            env: { ELECTRON_RUN_AS_NODE: '1', NORNFORGE_MONITOR: JSON.stringify({ timestamps: options.timestamps, lineMode: options.lineMode, eol, log }) }
+            env: { ELECTRON_RUN_AS_NODE: '1', NORNFORGE_MONITOR: JSON.stringify({ timestamps: options.timestamps, lineMode: options.lineMode, eol, log, traces }) }
         };
     }
 
