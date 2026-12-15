@@ -49,6 +49,8 @@ export interface ExistingProject {
     options: ProjectOptions;
     /** false: the choices were read back from app.mk and rtos_config.h (no .norn/nornforge.json). */
     recorded: boolean;
+    /** Made from the SDK's examples/<this>. */
+    example?: string;
     folder: string;
 }
 
@@ -220,6 +222,10 @@ export class NewProjectDialog extends ReactDialog<NewProject> {
                 Apply writes include/rtos_config.h, app.mk and .norn/ again; a file of them that you changed yourself is shown
                 as a difference first and you choose. src/ is not written: when the example changes with the settings, the new
                 one is put in .norn/suggested/main.c, beside yours.</p>
+            {this.existing!.example && <div className='nornforge-note'>{this.options.name} was made from the SDK's example
+                {' '}{this.existing!.example}: its app.mk and rtos_config.h are the example's own, with more in them than the guide
+                writes. The board, the modules and the kernel's settings were read from them; Apply shows each as a difference
+                before anything is written, and keeping yours keeps the example as it is.</div>}
             {!this.existing!.recorded && <div className='nornforge-note'>The project has no record of the guide's choices yet
                 (.norn/nornforge.json): the board, the modules and the kernel's settings were read from app.mk and rtos_config.h,
                 the tasks are the guide's defaults. Apply writes the record.</div>}

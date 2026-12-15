@@ -80,6 +80,8 @@ export class NornForgeWelcomeWidget extends GettingStartedWidget {
                     <h3 className='gs-section-header'><i className='codicon codicon-flame' /> Start</h3>
                     {this.link('New nornRTOS Project...', () => this.commands.executeCommand('nornforge.newProject'), 'new-folder',
                         'a board, the modules, the tasks; the example code explains every call')}
+                    {this.link('Open an Example...', () => this.commands.executeCommand('nornforge.openExample'), 'book',
+                        'one of nornRTOS\'s examples, copied to a project of its own')}
                     {this.link('Open a Project...', () => this.commands.executeCommand('workspace:openFolder'), 'folder-opened',
                         'a folder made by nornForge, or any nornRTOS application')}
                     {this.link('Install Tools...', () => this.commands.executeCommand('nornforge.installTools'), 'tools',

@@ -30,7 +30,9 @@ import { Dirent, promises as fsp } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { generateProject } from '../common/generator';
+import { ExampleInfo, ExampleProject } from '../common/examples';
 import { ProjectSettings, SettingsPlan } from '../common/project-settings';
+import { createFromExample, listExamples } from './sdk-examples';
 import { applyProjectSettings, discardProjectSettings, planProjectSettings, readProjectSettings, recordNewProject } from './project-settings';
 import { writeCompileDatabase } from './compile-database';
 import { emulatorDebugConfiguration } from './debug-emulator';
@@ -217,6 +219,31 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         const sdk = await this.projectSdkInfo(dir);
         await applyProjectSettings(dir, sdk.path, this.sameProject(dir, options), keep);
         await writeCompileDatabase(dir, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
+    }
+
+    async listExamples(): Promise<{ sdk: SdkInfo, examples: ExampleInfo[] }> {
+        let sdk = await this.getSdkInfo();
+        if (!sdk.path) {
+            sdk = await this.updateSdk();
+        }
+        return { sdk, examples: sdk.path ? await listExamples(sdk.path, sdk.missing ?? []) : [] };
+    }
+
+    async createFromExample(p: ExampleProject): Promise<CreatedProject> {
+        const sdk = await this.getSdkInfo();
+        if (!sdk.path) {
+            throw new Error(sdk.problem ?? 'There is no nornRTOS SDK.');
+        }
+        const folder = path.join(this.expand(p.location), p.name);
+        if (fs.existsSync(folder)) {
+            throw new Error(`${folder} exists already.`);
+        }
+        await createFromExample({ path: sdk.path, version: sdk.version, custom: sdk.custom }, p.example, folder, p.name, p.board);
+        await writeCompileDatabase(folder, path.join(sdk.path, 'modules', 'nornCore')).catch(() => undefined);
+        const sources = (await fs.readdir(path.join(folder, 'src'))).filter(f => f.endsWith('.c')).sort();
+        // The file to open: the one named after the example, else the first.
+        const main = sources.find(f => f.replace(/\.c$/, '') === p.example) ?? sources.find(f => f.startsWith(p.example)) ?? sources[0];
+        return { folder: FileUri.create(folder).toString(), mainFile: FileUri.create(path.join(folder, 'src', main)).toString() };
     }
 
     async discardProjectSettings(folder: string): Promise<void> {

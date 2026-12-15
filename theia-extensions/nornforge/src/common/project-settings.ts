@@ -34,6 +34,8 @@ export interface ProjectRecord {
     options: ProjectOptions;
     /** sha256 of each file the guide owns, as the guide last wrote it. */
     written: { [path: string]: string };
+    /** Made from the SDK's examples/<this>, not by the guide. */
+    example?: string;
 }
 
 /** The options as they are recorded: without the network's name and password. */
@@ -68,4 +70,6 @@ export interface ProjectSettings {
     /** false: no .norn/nornforge.json (a project of before it); the options were read
         from app.mk and rtos_config.h and the tasks are the guide's defaults. */
     recorded: boolean;
+    /** Made from the SDK's examples/<this>: the guide's files are the example's own. */
+    example?: string;
 }

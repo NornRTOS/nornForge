@@ -97,6 +97,26 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## The SDK's examples as projects
+
+nornForge: Open an Example as a Project... (File > New, and the welcome page) lists the
+`examples/` of the installed nornRTOS release with the opening comment of each app.mk,
+the modules and the boards (`ONLY_BOARDS`). The one chosen is copied to a project of its
+own for the board chosen:
+
+- `*.c` to `src/`; `*.h` to `include/`, except the headers a module looks for next to
+  the application (`$(APPDIR)/nn_config.h`, `http_config.h`, `store_config.h`,
+  `nosh_config.h`, `nw_config.h`, read from the SDK's makefiles), which stay in `src/`;
+- the example's `app.mk` as it is, with `BOARD ?=` the board chosen, `include/` on the
+  include path, and `OTA ?= 1` for an example that is an OTA build;
+- `nw_secrets.example.h` copied to the git-ignored `include/nw_secrets.h`;
+- nornForge's Makefile (pinned to the release), `.norn/`, `.gitignore`, the example's
+  README, and a record in `.norn/nornforge.json` that it came from the example, so that
+  Project Settings shows the example's own files as differences before writing them.
+
+An example that needs a module the release names but has not published (nornSerialize
+in v0.98.1: device, store, wifi_http) is shown and greyed out.
+
 ## Changing a project afterwards: Project Settings
 
 nornForge: Project Settings... (also File > Preferences) opens the guide again on the

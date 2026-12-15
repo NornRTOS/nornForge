@@ -50,20 +50,20 @@ async function readRecord(dir: string): Promise<ProjectRecord | undefined> {
 }
 
 /** Writes the record: the options, and the checksums of the files named (as they are now). */
-export async function writeRecord(dir: string, options: ProjectOptions, written: { [path: string]: string }): Promise<void> {
-    const record: ProjectRecord = { nornforge: 1, options: recordedOptions(options), written };
+export async function writeRecord(dir: string, options: ProjectOptions, written: { [path: string]: string }, example?: string): Promise<void> {
+    const record: ProjectRecord = { nornforge: 1, options: recordedOptions(options), written, ...(example ? { example } : {}) };
     await fs.outputFile(path.join(dir, PROJECT_FILE), JSON.stringify(record, undefined, 2) + '\n');
 }
 
 /** At creation: the record of the files the guide just wrote. */
-export async function recordNewProject(dir: string, options: ProjectOptions, files: GeneratedFile[]): Promise<void> {
+export async function recordNewProject(dir: string, options: ProjectOptions, files: GeneratedFile[], example?: string): Promise<void> {
     const written: { [path: string]: string } = {};
     for (const f of files) {
         if (MANAGED_FILES.includes(f.path) || f.path === 'src/main.c') {
             written[f.path] = sha256(f.content);
         }
     }
-    await writeRecord(dir, options, written);
+    await writeRecord(dir, options, written, example);
 }
 
 /** The guide's choices for a project: recorded, or read back from app.mk and rtos_config.h. */
@@ -82,7 +82,7 @@ export async function readProjectSettings(dir: string): Promise<ProjectSettings>
         serverPort: Number(define('HTTP_SERVER_PORT')) || o.network.serverPort,
         path: define('HTTP_PATH') ?? o.network.path
     });
-    if (record) {
+    if (record && !record.example) {
         const base = defaultOptions(board);
         const kept: ProjectOptions = { ...base, ...record.options, board };
         kept.network = network({ ...kept, network: { ...base.network, ...record.options.network } });
@@ -120,7 +120,8 @@ export async function readProjectSettings(dir: string): Promise<ProjectSettings>
         options.spareSlots = Math.max(0, slots - numTasks(options));
     }
     options.network = network(options);
-    return { options, recorded: false };
+    // An example's record has nornForge's own files only: its settings are read back as well.
+    return { options, recorded: !!record, example: record?.example };
 }
 
 interface Planned {
@@ -226,7 +227,7 @@ export async function applyProjectSettings(dir: string, sdkPath: string, options
         await fs.outputFile(path.join(dir, SUGGESTED_MAIN), files[SUGGESTED_MAIN]);
     }
     await fs.remove(path.join(dir, PROPOSED_DIR));
-    await writeRecord(dir, options, written);
+    await writeRecord(dir, options, written, record?.example);
 }
 
 /** Settings not written after all: the waiting files go. */

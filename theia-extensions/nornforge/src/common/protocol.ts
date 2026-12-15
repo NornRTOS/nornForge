@@ -13,6 +13,7 @@
  ********************************************************************************/
 
 import { ProjectOptions, SdkInfo } from './model';
+import { ExampleInfo, ExampleProject } from './examples';
 import { ProjectSettings, SettingsPlan } from './project-settings';
 import { ToolState } from './tools';
 
@@ -97,6 +98,10 @@ export interface NornForgeService {
     /** Writes the new settings, except the files named in keep; src/ is never written. */
     applyProjectSettings(folder: string, options: ProjectOptions, keep: string[]): Promise<void>;
     discardProjectSettings(folder: string): Promise<void>;
+    /** The examples of the installed SDK (examples/*). */
+    listExamples(): Promise<{ sdk: SdkInfo, examples: ExampleInfo[] }>;
+    /** Copies an example to <location>/<name> as a project for the board. */
+    createFromExample(project: ExampleProject): Promise<CreatedProject>;
     setUserState(key: string, value: unknown): Promise<void>;
     /** The nornRTOS projects in these folders (URIs) and up to three levels below them. */
     findProjects(roots: string[]): Promise<ProjectInfo[]>;

@@ -53,6 +53,7 @@
 }
 .nornforge-module.selected { border-color: var(--theia-focusBorder); background: var(--theia-list-hoverBackground); }
 .nornforge-module.disabled { opacity: 0.55; cursor: default; }
+.nornforge-examples { max-height: 46vh; overflow-y: auto; margin-bottom: 10px; }
 .nornforge-note {
     padding: 6px 8px; border-radius: 4px; border: 1px solid var(--theia-inputValidation-infoBorder);
     background: var(--theia-inputValidation-infoBackground);

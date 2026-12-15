@@ -24,6 +24,7 @@ import { FileDialogService } from '@theia/filesystem/lib/browser';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { WorkspaceService } from '@theia/workspace/lib/browser/workspace-service';
 import { NornForgeService } from '../common/protocol';
+import { ExampleDialog } from './example-dialog';
 import { NewProjectDialog } from './new-project-dialog';
 import { NornForgeRunner } from './nornforge-runner';
 
@@ -31,6 +32,7 @@ const LOCATION_KEY = 'nornforge.projectsLocation';
 
 export namespace NornForgeCommands {
     export const NEW_PROJECT: Command = { id: 'nornforge.newProject', category: 'nornForge', label: 'New nornRTOS Project...' };
+    export const OPEN_EXAMPLE: Command = { id: 'nornforge.openExample', category: 'nornForge', label: 'Open an Example as a Project...' };
     export const PROJECT_SETTINGS: Command = { id: 'nornforge.projectSettings', category: 'nornForge', label: 'Project Settings...' };
     export const UPDATE_SDK: Command = { id: 'nornforge.updateSdk', category: 'nornForge', label: 'Fetch the Newest nornRTOS Release' };
 }
@@ -51,11 +53,13 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
     registerCommands(commands: CommandRegistry): void {
         commands.registerCommand(NornForgeCommands.NEW_PROJECT, { execute: () => this.newProject() });
         commands.registerCommand(NornForgeCommands.UPDATE_SDK, { execute: () => this.updateSdk() });
+        commands.registerCommand(NornForgeCommands.OPEN_EXAMPLE, { execute: () => this.openExample() });
         commands.registerCommand(NornForgeCommands.PROJECT_SETTINGS, { execute: () => this.projectSettings(), isEnabled: () => this.runner.hasProjects });
     }
 
     registerMenus(menus: MenuModelRegistry): void {
         menus.registerMenuAction(CommonMenus.FILE_NEW, { commandId: NornForgeCommands.NEW_PROJECT.id, label: 'New nornRTOS Project...', order: 'a00' });
+        menus.registerMenuAction(CommonMenus.FILE_NEW, { commandId: NornForgeCommands.OPEN_EXAMPLE.id, label: 'nornRTOS Example...', order: 'a01' });
         menus.registerMenuAction(CommonMenus.FILE_SETTINGS_SUBMENU_OPEN, { commandId: NornForgeCommands.PROJECT_SETTINGS.id, label: 'nornRTOS Project Settings...', order: 'a00' });
     }
 
@@ -109,6 +113,37 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
         }
     }
 
+    /** Open Example: an SDK example copied to a project of its own, opened as the workspace. */
+    protected async openExample(): Promise<void> {
+        const progress = await this.messageService.showProgress({ text: 'Looking at the nornRTOS SDK\'s examples...' });
+        let list;
+        try {
+            list = await this.service.listExamples();
+        } finally {
+            progress.cancel();
+        }
+        if (!list.sdk.path || list.examples.length === 0) {
+            this.messageService.error(list.sdk.problem ?? `nornRTOS ${list.sdk.version} has no examples.`);
+            return;
+        }
+        const location = await this.service.getUserState<string>(LOCATION_KEY, '') || await this.service.defaultProjectsDir();
+        const answer = await new ExampleDialog(list.sdk, list.examples, location, {
+            browse: current => this.browseFolder(current),
+            check: (parent, name) => this.service.checkLocation(parent, name)
+        }).open();
+        if (!answer) {
+            return;
+        }
+        await this.service.setUserState(LOCATION_KEY, answer.location);
+        try {
+            const created = await this.service.createFromExample(answer);
+            await this.runner.openAfterReload(created.mainFile);
+            this.workspaceService.open(new URI(created.folder), { preserveWindow: true });
+        } catch (e) {
+            this.messageService.error(`The project was not created: ${e instanceof Error ? e.message : e}`);
+        }
+    }
+
     /** Project Settings: the guide again on the project, its files written again where that is safe. */
     protected async projectSettings(): Promise<void> {
         const p = await this.runner.needProject();
@@ -127,8 +162,12 @@ export class NornForgeContribution implements CommandContribution, MenuContribut
         }
         const answer = await new NewProjectDialog(current.sdk, '', {
             browse: async () => undefined, check: async () => ({ parentExists: true, taken: false })
-        }, { options: current.options, recorded: current.recorded, folder: new URI(p.folder).path.fsPath() }).open();
+        }, { options: current.options, recorded: current.recorded, example: current.example, folder: new URI(p.folder).path.fsPath() }).open();
         if (!answer) {
+            return;
+        }
+        if (JSON.stringify(answer.options) === JSON.stringify(current.options) && (current.example || current.recorded)) {
+            this.messageService.info(`${p.name}: no setting was changed${current.example ? '; the example\'s files stay as they are' : ''}.`);
             return;
         }
         try {
