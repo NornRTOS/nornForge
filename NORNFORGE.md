@@ -97,6 +97,25 @@ Authors), which are under the SIL Open Font License 1.1
 (src/browser/style/fonts/*-OFL.txt). The rest of the tree is CDT Cloud Blueprint's and keeps
 its licence, EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0 (LICENSE at the root).
 
+## nornRTOS on the board, live
+
+**nornRTOS Live** (the toolbar's pulse button) shows, for a project with nornSHELL, the
+tasks on the board with their state, priority (and a mutex ceiling's raise), what they
+wait for, their share of the CPU, their stack margin and periodic overruns; the CPU load
+with its last minute as a sparkline; the time since start; the last reset's cause (a
+watchdog or brown-out in red; a restart while watching is noted); the least stack margin
+and the heap. It opens the serial monitor if need be and asks nosh `ps`, `mem` and
+`uptime` through it every 1, 2 or 5 seconds:
+
+- the view writes the request to `~/.nornforge/monitors/<pid>.in`; the monitor sends it
+  only when no line of the user's is half typed, and keeps the answer out of the terminal
+  until nosh's prompt has come back three times (two seconds at most); the answers go to
+  the lines file, where the view reads them (and the user's own `ps` too);
+- CPU shares are the change of each task's run time between two `ps`; they need
+  `RTOS_CFG_RUNTIME_STATS` (on by default), the stack figures `RTOS_CFG_STACK_CHECK`;
+- the text is nosh's, read with a parser of its own (`common/live.ts`); a binary command
+  in nosh, so that nothing is read from text, is a later step.
+
 ## AI that knows nornRTOS
 
 The AI is off by default (`ai-features.AiEnable.enableAI`). Switched on, nornForge starts

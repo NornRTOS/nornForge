@@ -480,15 +480,35 @@ export class NornForgeServiceImpl implements NornForgeService, BackendApplicatio
         };
     }
 
-    async monitorLines(port: string, offset: number): Promise<{ lines: string[], offset: number, running: boolean }> {
+    /** The running monitor on a port: its process id and its lines file. */
+    protected async monitorOn(port: string): Promise<{ pid: number, lines: string } | undefined> {
         for (const name of await fs.readdir(this.monitors).catch(() => [] as string[])) {
             if (!name.endsWith('.json')) {
                 continue;
             }
             const entry = await fs.readJson(path.join(this.monitors, name)).catch(() => undefined);
-            if (!entry || entry.port !== port || !entry.lines || !(await this.isMonitor(parseInt(name, 10)))) {
-                continue;
+            const pid = parseInt(name, 10);
+            if (entry && entry.port === port && entry.lines && await this.isMonitor(pid)) {
+                return { pid, lines: entry.lines };
             }
+        }
+        return undefined;
+    }
+
+    async monitorSend(port: string, request: { send: string, prompt: string, count: number }): Promise<boolean> {
+        const monitor = await this.monitorOn(port);
+        if (!monitor) {
+            return false;
+        }
+        const file = path.join(this.monitors, `${monitor.pid}.in`);
+        await fs.writeFile(`${file}.tmp`, JSON.stringify(request));
+        await fs.rename(`${file}.tmp`, file);                    // whole, as the monitor reads it
+        return true;
+    }
+
+    async monitorLines(port: string, offset: number): Promise<{ lines: string[], offset: number, running: boolean }> {
+        const entry = await this.monitorOn(port);
+        if (entry) {
             const size = (await fs.stat(entry.lines).catch(() => undefined))?.size ?? 0;
             const from = offset > size ? 0 : offset;        // begun afresh past 1 MB
             if (size === from) {

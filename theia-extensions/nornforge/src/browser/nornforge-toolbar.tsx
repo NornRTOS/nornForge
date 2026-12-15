@@ -38,6 +38,7 @@ export const NORNFORGE_TOOLBAR_GROUPS: ToolbarItemDeflated[][] = [
         button(NornForgeRunCommands.UPLOAD, 'Upload: write the image that is built to the board, without building'),
         button(NornForgeRunCommands.BUILD_UPLOAD, 'Build and Upload'),
         button(NornForgeRunCommands.MONITOR, 'Serial Monitor: the board\'s console'),
+        button(NornForgeRunCommands.LIVE, 'nornRTOS Live: the tasks, CPU load and stacks on the board (nosh)'),
         button(NornForgeRunCommands.PLOTTER, 'Serial Plotter: the lines of numbers the board sends, as a chart'),
         button(NornForgeRunCommands.DEBUG, 'Debug in the Emulator: breakpoints and stepping in QEMU (ESP32) or simavr (AVR)')
     ],

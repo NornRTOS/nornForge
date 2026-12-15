@@ -21,6 +21,12 @@
  * line the board sends is also appended to ~/.nornforge/monitors/<pid>.lines (begun
  * afresh past 1 MB), where the IDE's plotter reads it.
  *
+ * The IDE's live view asks the board through the monitor: it writes a request as JSON
+ * ({ send, prompt, count }) to ~/.nornforge/monitors/<pid>.in; the monitor sends it when
+ * no line of the user's is half typed, and keeps the answer out of the terminal until the
+ * shell's prompt has come back count times (or two seconds have passed). The answer goes
+ * to the lines file like everything else.
+ *
  * Every monitor puts its process id in ~/.nornforge/monitors. The IDE pauses them all
  * with SIGUSR1 before it writes to a board (two programs on one port lose bytes to each
  * other, and the upload fails) and lets them go on with SIGUSR2; a new monitor on a port
@@ -55,6 +61,10 @@ let waitingSaid = false;
 const registry = path.join(__dirname, 'monitors');
 const entry = path.join(registry, process.pid + '.json');
 const linesFile = path.join(registry, process.pid + '.lines');
+const requestFile = path.join(registry, process.pid + '.in');
+let halfTyped = false;                              // character mode: keys since the last Enter
+let pendingRequest = null;
+let quiet = null;                                   // { prompt, left, until, seen }
 let problemSaid = '';
 
 const note = text => process.stdout.write('\r\n\x1b[2m[' + text + ']\x1b[0m\r\n');
@@ -108,6 +118,20 @@ function clock() {
     and line by line to the plotter's file and the log. */
 function fromBoard(data) {
     let text = data.toString('latin1');
+    if (quiet) {
+        // The live view's answer: not shown, only counted to its last prompt.
+        quiet.seen += text;
+        let at;
+        while (quiet.left > 0 && (at = quiet.seen.indexOf(quiet.prompt)) >= 0) {
+            quiet.seen = quiet.seen.slice(at + quiet.prompt.length);
+            quiet.left--;
+        }
+        if (quiet.left <= 0 || Date.now() > quiet.until) {
+            quiet = null;
+        }
+        keepLines(text);
+        return;
+    }
     if (timestamps) {
         let out = '';
         for (const c of text) {
@@ -125,6 +149,11 @@ function fromBoard(data) {
         process.stdout.write(data);
         atLineStart = text.endsWith('\n');
     }
+    keepLines(text);
+}
+
+/** The board's text, line by line, to the plotter's file and the log. */
+function keepLines(text) {
     partial += text;
     const lines = partial.split('\n');
     partial = lines.pop();
@@ -210,6 +239,7 @@ function quit() {
     closePort();
     try { fs.unlinkSync(entry); } catch (e) { /* not there */ }
     try { fs.unlinkSync(linesFile); } catch (e) { /* not there */ }
+    try { fs.unlinkSync(requestFile); } catch (e) { /* not there */ }
     if (logFd >= 0) {
         try { fs.closeSync(logFd); } catch (e) { /* closed */ }
     }
@@ -231,6 +261,39 @@ if (options.log) {
     } catch (e) {
         note('the log ' + options.log + ' could not be opened: ' + e.message);
     }
+}
+
+/** The live view's request, when the user is not half way through a line. */
+function request() {
+    let raw = '';
+    try {
+        raw = fs.readFileSync(requestFile, 'utf8');
+        fs.unlinkSync(requestFile);
+    } catch (e) {
+        return;
+    }
+    try {
+        pendingRequest = JSON.parse(raw);
+    } catch (e) {
+        return;
+    }
+    sendRequest();
+}
+
+function sendRequest() {
+    if (quiet && Date.now() > quiet.until) {
+        quiet = null;                               // an answer that never came
+    }
+    if (!pendingRequest || fd < 0 || paused || halfTyped || (lineMode && typed.length > 0) || quiet) {
+        return;
+    }
+    const r = pendingRequest;
+    pendingRequest = null;
+    quiet = { prompt: String(r.prompt || ''), left: Number(r.count) || 1, until: Date.now() + 2000, seen: '' };
+    if (!quiet.prompt) {
+        quiet = null;
+    }
+    toBoard(Buffer.from(String(r.send || ''), 'utf8'));
 }
 
 function toBoard(bytes) {
@@ -305,8 +368,14 @@ process.stdin.on('data', chunk => {
         lineKeys(chunk);
     } else {
         toBoard(chunk);
+        const last = chunk[chunk.length - 1];
+        halfTyped = !(last === 0x0d || last === 0x0a || last === 0x03);
+    }
+    if (!halfTyped && !typed) {
+        sendRequest();                              // one that waited for the user's line
     }
 });
+fs.watchFile(requestFile, { interval: 150 }, () => request());
 process.on('SIGUSR1', () => {
     if (!paused) {
         paused = true;

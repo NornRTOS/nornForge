@@ -26,6 +26,7 @@ import { NornForgeAi, NornRtosChatAgent } from './nornforge-ai';
 import { Agent } from '@theia/ai-core/lib/common';
 import { ChatAgent } from '@theia/ai-chat/lib/common';
 import { NornForgePlotter, NornForgePlotterWidget } from './nornforge-plotter';
+import { NornForgeLive, NornForgeLiveWidget } from './nornforge-live';
 import { PreferenceContribution } from '@theia/core/lib/common/preferences';
 import { MonitorPreferenceSchema } from '../common/monitor';
 import { NornForgeRunContribution, NornForgeToolbarStatus, nornForgeToolbarDefaults } from './nornforge-toolbar';
@@ -74,6 +75,13 @@ export default new ContainerModule((bind, _unbind, isBound, rebind) => {
         id: NornForgePlotterWidget.ID,
         createWidget: () => ctx.container.get<NornForgePlotterWidget>(NornForgePlotterWidget)
     })).inSingletonScope();
+    bind(NornForgeLiveWidget).toSelf();
+    bind(WidgetFactory).toDynamicValue(ctx => ({
+        id: NornForgeLiveWidget.ID,
+        createWidget: () => ctx.container.get<NornForgeLiveWidget>(NornForgeLiveWidget)
+    })).inSingletonScope();
+    bind(NornForgeLive).toSelf().inSingletonScope();
+    bind(CommandContribution).toService(NornForgeLive);
     bind(NornForgePlotter).toSelf().inSingletonScope();
     bind(CommandContribution).toService(NornForgePlotter);
     bind(NornRtosChatAgent).toSelf().inSingletonScope();

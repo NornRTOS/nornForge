@@ -95,3 +95,26 @@
 .nf-plotter-table { flex: 1; overflow: auto; padding: 0 10px; }
 .nf-plotter-table table { border-collapse: collapse; }
 .nf-plotter-table td, .nf-plotter-table th { padding: 1px 10px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--theia-panel-border); }
+
+/* nornRTOS Live */
+.nornforge-live { overflow: auto; }
+.nf-live { padding: 6px 12px; font-size: var(--theia-ui-font-size1); }
+.nf-live-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.nf-live-bar .theia-button { margin: 0; min-width: 0; padding: 2px 8px; }
+.nf-live-state { color: var(--theia-descriptionForeground); }
+.nf-live-head { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-bottom: 8px; align-items: center; }
+.nf-live-head > div { display: flex; align-items: center; gap: 6px; }
+.nf-live-head strong { font-variant-numeric: tabular-nums; }
+.nf-spark polyline { stroke: var(--theia-progressBar-background); }
+.nf-live-restart { color: var(--theia-editorWarning-foreground); margin: 2px 0; }
+.nf-live-tasks { border-collapse: collapse; width: 100%; }
+.nf-live-tasks th, .nf-live-tasks td { padding: 2px 8px; border-bottom: 1px solid var(--theia-panel-border); text-align: left; white-space: nowrap; }
+.nf-live-tasks .nf-num { text-align: right; font-variant-numeric: tabular-nums; }
+.nf-live-tasks tr.nf-running td:nth-child(2) { font-weight: 600; }
+.nf-live .nf-muted { color: var(--theia-descriptionForeground); }
+.nf-live .nf-bad { color: var(--theia-editorError-foreground); }
+.nf-stack { display: inline-flex; align-items: center; gap: 6px; }
+.nf-stack .nf-bar { display: inline-block; width: 70px; }
+.nf-stack .nf-bar > span { display: block; height: 100%; background: var(--theia-progressBar-background); }
+.nf-stack .nf-bar.high > span { background: var(--theia-editorWarning-foreground); }
+.nf-stack .nf-bar.full > span { background: var(--theia-editorError-foreground); }

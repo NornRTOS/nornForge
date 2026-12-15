@@ -116,6 +116,7 @@ export interface NornForgeService {
     /** The serial monitor for this port, as a program for a terminal. */
     monitorLaunch(port: string, options: MonitorOptions, folder?: string): Promise<MonitorLaunch>;
     /** The lines a monitor on this port received after offset (for the plotter); running is false when no monitor has the port. */
+    monitorSend(port: string, request: { send: string, prompt: string, count: number }): Promise<boolean>;
     monitorLines(port: string, offset: number): Promise<{ lines: string[], offset: number, running: boolean }>;
     /** Every serial monitor lets go of its port (before an upload); the number of them. */
     pauseMonitors(): Promise<number>;

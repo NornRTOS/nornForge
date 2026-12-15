@@ -40,6 +40,7 @@ export namespace NornForgeRunCommands {
     export const BUILD_UPLOAD: Command = { id: 'nornforge.buildUpload', category: 'nornForge', label: 'Build and Upload', iconClass: 'codicon codicon-rocket' };
     export const MONITOR: Command = { id: 'nornforge.monitor', category: 'nornForge', label: 'Serial Monitor', iconClass: 'codicon codicon-plug' };
     export const MONITOR_SETTINGS: Command = { id: 'nornforge.monitorSettings', category: 'nornForge', label: 'Serial Monitor Settings...', iconClass: 'codicon codicon-settings' };
+    export const LIVE: Command = { id: 'nornforge.live', category: 'nornForge', label: 'nornRTOS Live (tasks, CPU, stacks)', iconClass: 'codicon codicon-pulse' };
     export const PLOTTER: Command = { id: 'nornforge.plotter', category: 'nornForge', label: 'Serial Plotter', iconClass: 'codicon codicon-graph-line' };
     export const SELECT_PORT: Command = { id: 'nornforge.selectPort', category: 'nornForge', label: 'Select Serial Port...', iconClass: 'codicon codicon-debug-disconnect' };
     export const SELECT_PROJECT: Command = { id: 'nornforge.selectProject', category: 'nornForge', label: 'Select Project...', iconClass: 'codicon codicon-chip' };
